@@ -1,3 +1,4 @@
 # ApexSpeed APK Download
 
-Clique em **ApexSpeed-v1.0.0.apk** para baixar.
+- [ApexSpeed-v1.1.0.apk](ApexSpeed-v1.1.0.apk) (Dashcam + 4 Layouts + Janela Flutuante)
+- [ApexSpeed-v1.0.0.apk](ApexSpeed-v1.0.0.apk)
