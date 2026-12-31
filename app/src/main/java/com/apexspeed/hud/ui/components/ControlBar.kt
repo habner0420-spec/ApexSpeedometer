@@ -21,30 +21,36 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Flip
-import androidx.compose.material.icons.rounded.GpsFixed
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.NotificationsOff
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.Flip
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.MusicOff
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apexspeed.hud.dashcam.SpeedoScaleOption
@@ -55,14 +61,16 @@ import com.apexspeed.hud.ui.theme.ApexColors
 import com.apexspeed.hud.ui.theme.RajdhaniFamily
 import com.apexspeed.hud.ui.theme.ShareTechMonoFamily
 
+private val OemPanelBg = Color(0xF2090C12)
+private val OemDivider = Color(0xFF1C2333)
+private val OemTileActiveBg = Color(0xFF111722)
+
 /**
- * Minimalist translucent auto-hide control dock containing:
- * - GPS / SIM toggle
- * - Speed limit cycler & alert mute
- * - HUD mirror toggle
- * - Engine AudioTrack synthesizer toggle + profile selector
- * - Speedometer scale selector (100% / 85% / 70%)
- * - Horizontal quick selector for all 10 gauge styles
+ * OEM Automotive Head-Unit style auto-hide control panel:
+ * - Matte dark glass (#F2090C12) with subtle #1C2333 hairlines
+ * - Clean vector icon + short label tiles with thin active indicator bar
+ * - Includes Music Player visibility toggle and Simulation/Test mode switch
+ * - 10-gauge horizontal OEM tab selector
  */
 @Composable
 fun AutoHideControlBar(
@@ -70,16 +78,20 @@ fun AutoHideControlBar(
     state: TelemetryUiState,
     speedoScale: SpeedoScaleOption,
     onInteraction: () -> Unit,
-    onSelectMode: (OperatingMode) -> Unit,
+    onToggleSimulationMode: (Boolean) -> Unit,
+    onToggleShowMediaPlayer: () -> Unit,
     onCycleSpeedLimit: () -> Unit,
     onToggleAlertSound: () -> Unit,
     onToggleHudMirror: () -> Unit,
     onToggleEngineSound: () -> Unit,
     onCycleEngineProfile: () -> Unit,
     onSelectSpeedoScale: (SpeedoScaleOption) -> Unit,
+    onOpenSettings: () -> Unit,
     onSelectGauge: (GaugeStyle) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isSimMode = state.operatingMode == OperatingMode.SIMULATOR
+
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn() + slideInVertically { it / 2 },
@@ -89,39 +101,32 @@ fun AutoHideControlBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(ApexColors.PanelGlass)
-                .border(1.dp, ApexColors.PanelBorder, RoundedCornerShape(18.dp))
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(OemPanelBg)
+                .border(1.dp, OemDivider, RoundedCornerShape(14.dp))
         ) {
-            // Primary Quick Controls Row
+            // Row 1: OEM Function Tiles (icon on top, crisp label underneath, thin divider between items)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // GPS / SIM Toggle
-                ControlChip(
-                    icon = if (state.operatingMode == OperatingMode.GPS) Icons.Rounded.GpsFixed else Icons.Rounded.SportsEsports,
-                    label = state.operatingMode.label,
-                    active = true,
-                    accentColor = if (state.operatingMode == OperatingMode.GPS) ApexColors.NeonGreen else ApexColors.ElectricYellow,
+                OemControlTile(
+                    icon = if (state.showMediaPlayer) Icons.Rounded.MusicNote else Icons.Rounded.MusicOff,
+                    label = if (state.showMediaPlayer) "MÚSICA" else "SEM SOM",
+                    active = state.showMediaPlayer,
+                    accentColor = ApexColors.IceBlue,
                     onClick = {
                         onInteraction()
-                        onSelectMode(
-                            if (state.operatingMode == OperatingMode.GPS) OperatingMode.SIMULATOR else OperatingMode.GPS
-                        )
+                        onToggleShowMediaPlayer()
                     }
                 )
+                OemTileDivider()
 
-                // Speed Limit
-                ControlChip(
+                OemControlTile(
                     icon = Icons.Rounded.Speed,
-                    label = if (state.speedLimit.kmh == 0) "LIM: OFF" else "LIM: ${state.speedLimit.kmh}",
+                    label = if (state.speedLimit.kmh == 0) "LIMITE" else "${state.speedLimit.kmh} KM/H",
                     active = state.speedLimit.kmh > 0,
                     accentColor = ApexColors.RacingRedHot,
                     onClick = {
@@ -129,9 +134,9 @@ fun AutoHideControlBar(
                         onCycleSpeedLimit()
                     }
                 )
+                OemTileDivider()
 
-                // Speed Alert Beep
-                ControlChip(
+                OemControlTile(
                     icon = if (state.soundAlertEnabled) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
                     label = if (state.soundAlertEnabled) "ALERTA" else "MUDO",
                     active = state.soundAlertEnabled,
@@ -141,9 +146,9 @@ fun AutoHideControlBar(
                         onToggleAlertSound()
                     }
                 )
+                OemTileDivider()
 
-                // HUD Mirror
-                ControlChip(
+                OemControlTile(
                     icon = Icons.Rounded.Flip,
                     label = "HUD",
                     active = state.isHudMirrored,
@@ -153,23 +158,23 @@ fun AutoHideControlBar(
                         onToggleHudMirror()
                     }
                 )
+                OemTileDivider()
 
-                // Engine Audio Synth
-                ControlChip(
+                OemControlTile(
                     icon = if (state.engineSoundEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
-                    label = if (state.engineSoundEnabled) "SOM ON" else "SOM OFF",
+                    label = "MOTOR",
                     active = state.engineSoundEnabled,
-                    accentColor = ApexColors.NeonCyan,
+                    accentColor = ApexColors.IceBlue,
                     onClick = {
                         onInteraction()
                         onToggleEngineSound()
                     }
                 )
+                OemTileDivider()
 
-                // Engine Sound Profile
-                ControlChip(
-                    icon = Icons.Rounded.AutoAwesome,
-                    label = state.engineSoundProfile.shortLabel,
+                OemControlTile(
+                    icon = Icons.Rounded.GraphicEq,
+                    label = state.engineSoundProfile.shortLabel.uppercase(),
                     active = state.engineSoundEnabled,
                     accentColor = ApexColors.GoldGt3,
                     onClick = {
@@ -177,77 +182,84 @@ fun AutoHideControlBar(
                         onCycleEngineProfile()
                     }
                 )
+                OemTileDivider()
 
-                // Speedometer Scale Quick Selector (100% / 85% / 70%)
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color(0xFF121720))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    SpeedoScaleOption.entries.forEach { opt ->
-                        val selected = opt == speedoScale
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (selected) ApexColors.IceBlue.copy(alpha = 0.28f) else Color.Transparent)
-                                .clickable {
-                                    onInteraction()
-                                    onSelectSpeedoScale(opt)
-                                }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = opt.label,
-                                style = TextStyle(
-                                    fontFamily = ShareTechMonoFamily,
-                                    fontSize = 10.sp,
-                                    color = if (selected) Color.White else ApexColors.MutedText
-                                )
-                            )
-                        }
+                OemControlTile(
+                    icon = Icons.Rounded.AspectRatio,
+                    label = speedoScale.label,
+                    active = speedoScale != SpeedoScaleOption.SCALE_100,
+                    accentColor = ApexColors.IceBlue,
+                    onClick = {
+                        onInteraction()
+                        onSelectSpeedoScale(speedoScale.next())
                     }
-                }
+                )
+                OemTileDivider()
+
+                // Hidden Simulator / Test mode switch inside collapsible menu
+                OemControlTile(
+                    icon = Icons.Rounded.Science,
+                    label = if (isSimMode) "TESTE ON" else "SIMULAR",
+                    active = isSimMode,
+                    accentColor = ApexColors.ClassicAmber,
+                    onClick = {
+                        onInteraction()
+                        onToggleSimulationMode(!isSimMode)
+                    }
+                )
+                OemTileDivider()
+
+                OemControlTile(
+                    icon = Icons.Rounded.Tune,
+                    label = "AJUSTES",
+                    active = false,
+                    accentColor = ApexColors.IceBlue,
+                    onClick = {
+                        onInteraction()
+                        onOpenSettings()
+                    }
+                )
             }
 
-            // 10-Gauge Quick Selector Strip
+            HorizontalDivider(color = OemDivider, thickness = 1.dp)
+
+            // Row 2: 10-Gauge OEM Tab Selector
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 GaugeStyle.entries.forEachIndexed { idx, style ->
                     val selected = state.selectedGauge == style
-                    Box(
+                    Column(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                if (selected) ApexColors.IceBlue.copy(alpha = 0.22f)
-                                else Color(0x44FFFFFF).copy(alpha = 0.05f)
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (selected) ApexColors.IceBlue else Color.White.copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(10.dp)
-                            )
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (selected) OemTileActiveBg else Color.Transparent)
                             .clickable {
                                 onInteraction()
                                 onSelectGauge(style)
                             }
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
                             text = "${idx + 1}. ${style.shortName}",
+                            maxLines = 1,
                             style = TextStyle(
                                 fontFamily = ShareTechMonoFamily,
-                                fontSize = 11.sp,
+                                fontSize = 10.5.sp,
                                 color = if (selected) Color.White else ApexColors.MutedText
                             )
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(24.dp)
+                                .height(2.dp)
+                                .background(if (selected) ApexColors.IceBlue else Color.Transparent)
                         )
                     }
                 }
@@ -257,48 +269,61 @@ fun AutoHideControlBar(
 }
 
 @Composable
-private fun ControlChip(
+private fun OemControlTile(
     icon: ImageVector,
     label: String,
     active: Boolean,
     accentColor: Color,
     onClick: () -> Unit
 ) {
-    Row(
+    Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (active) accentColor.copy(alpha = 0.18f) else Color(0xFF121720))
-            .border(
-                width = 1.dp,
-                color = if (active) accentColor.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(50)
-            )
+            .widthIn(min = 66.dp)
+            .background(if (active) OemTileActiveBg else Color.Transparent)
             .clickable { onClick() }
-            .padding(horizontal = 11.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (active) accentColor else ApexColors.MutedText,
-            modifier = Modifier.size(15.dp)
+            tint = if (active) Color.White else ApexColors.MutedText,
+            modifier = Modifier.size(19.dp)
         )
         Text(
             text = label,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             style = TextStyle(
                 fontFamily = ShareTechMonoFamily,
-                fontSize = 11.sp,
-                letterSpacing = 0.8.sp,
+                fontSize = 9.sp,
+                letterSpacing = 0.6.sp,
                 color = if (active) Color.White else ApexColors.MutedText
             )
+        )
+        Box(
+            modifier = Modifier
+                .width(22.dp)
+                .height(2.dp)
+                .background(if (active) accentColor else Color.Transparent)
         )
     }
 }
 
+@Composable
+private fun OemTileDivider() {
+    Spacer(
+        modifier = Modifier
+            .width(1.dp)
+            .height(34.dp)
+            .background(OemDivider)
+    )
+}
+
 /**
- * Floating simulator action buttons: Hold to Accelerate + Auto Demo toggle.
- * Positioned ergonomically at the bottom-left and bottom-right corners when SIM mode is active.
+ * Temporary Simulator / Test controls: ONLY visible when the user manually enables
+ * "Modo Simulação / Testes" inside the menu or settings.
  */
 @Composable
 fun SimulatorActionControls(
@@ -306,70 +331,78 @@ fun SimulatorActionControls(
     isAutoDemoActive: Boolean,
     onThrottleChanged: (Boolean) -> Unit,
     onToggleAutoDemo: () -> Unit,
+    onExitSimMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Auto Demo pill
-        Box(
+        // Auto Demo button
+        Column(
             modifier = Modifier
-                .clip(RoundedCornerShape(14.dp))
-                .background(
-                    if (isAutoDemoActive) ApexColors.NeonGreen.copy(alpha = 0.24f)
-                    else Color(0x99080C12)
-                )
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (isAutoDemoActive) Color(0xE6101F18) else Color(0xE6080B12))
                 .border(
-                    width = 1.2.dp,
-                    color = if (isAutoDemoActive) ApexColors.NeonGreen else Color.White.copy(alpha = 0.22f),
-                    shape = RoundedCornerShape(14.dp)
+                    width = 1.dp,
+                    color = if (isAutoDemoActive) ApexColors.NeonGreen.copy(alpha = 0.65f) else Color(0xFF1E2636),
+                    shape = RoundedCornerShape(12.dp)
                 )
                 .clickable { onToggleAutoDemo() }
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = if (isAutoDemoActive) "DEMO: ON" else "AUTO DEMO",
+                style = TextStyle(
+                    fontFamily = RajdhaniFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    letterSpacing = 1.sp,
+                    color = if (isAutoDemoActive) ApexColors.NeonGreen else Color.White
+                )
+            )
+            Text(
+                text = if (isAutoDemoActive) "PARAR" else "TESTAR",
+                style = TextStyle(
+                    fontFamily = ShareTechMonoFamily,
+                    fontSize = 8.sp,
+                    color = ApexColors.MutedText
+                )
+            )
+        }
+
+        // Quick exit back to real GPS car mode
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xD9080B12))
+                .border(1.dp, Color(0xFF1E2636), RoundedCornerShape(10.dp))
+                .clickable { onExitSimMode() }
+                .padding(horizontal = 10.dp, vertical = 7.dp),
             contentAlignment = Alignment.Center
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = if (isAutoDemoActive) "DEMO: ON" else "AUTO DEMO",
-                    style = TextStyle(
-                        fontFamily = RajdhaniFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        letterSpacing = 1.sp,
-                        color = if (isAutoDemoActive) ApexColors.NeonGreen else Color.White
-                    )
+            Text(
+                text = "VOLTAR P/ GPS",
+                style = TextStyle(
+                    fontFamily = ShareTechMonoFamily,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.8.sp,
+                    color = ApexColors.ClassicAmber
                 )
-                Spacer(modifier = Modifier.height(1.dp))
-                Text(
-                    text = if (isAutoDemoActive) "TOQUE P/ PARAR" else "TESTAR PAINÉIS",
-                    style = TextStyle(
-                        fontFamily = ShareTechMonoFamily,
-                        fontSize = 8.sp,
-                        color = ApexColors.MutedText
-                    )
-                )
-            }
+            )
         }
 
         // Hold to Accelerate pedal button
-        Box(
+        Column(
             modifier = Modifier
-                .clip(RoundedCornerShape(14.dp))
-                .background(
-                    brush = if (isThrottlePressed) {
-                        Brush.horizontalGradient(listOf(ApexColors.CopaOrange, ApexColors.RacingRed))
-                    } else {
-                        Brush.horizontalGradient(listOf(Color(0xBB161C26), Color(0xBB0E1218)))
-                    }
-                )
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (isThrottlePressed) Color(0xE62E1216) else Color(0xE6080B12))
                 .border(
-                    width = 1.5.dp,
-                    color = if (isThrottlePressed) ApexColors.ElectricYellow else ApexColors.RacingRedHot.copy(alpha = 0.65f),
-                    shape = RoundedCornerShape(14.dp)
+                    width = 1.dp,
+                    color = if (isThrottlePressed) ApexColors.RacingRedHot else Color(0xFF283246),
+                    shape = RoundedCornerShape(12.dp)
                 )
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -379,29 +412,27 @@ fun SimulatorActionControls(
                         onThrottleChanged(false)
                     }
                 }
-                .padding(horizontal = 18.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center
+                .padding(horizontal = 16.dp, vertical = 9.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = if (isThrottlePressed) "ACELERANDO!" else "ACELERAR",
-                    style = TextStyle(
-                        fontFamily = RajdhaniFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        letterSpacing = 1.4.sp,
-                        color = Color.White
-                    )
+            Text(
+                text = if (isThrottlePressed) "ACELERANDO" else "ACELERAR",
+                style = TextStyle(
+                    fontFamily = RajdhaniFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.5.sp,
+                    letterSpacing = 1.2.sp,
+                    color = Color.White
                 )
-                Text(
-                    text = "SEGURE",
-                    style = TextStyle(
-                        fontFamily = ShareTechMonoFamily,
-                        fontSize = 8.5.sp,
-                        color = if (isThrottlePressed) Color.White else ApexColors.MutedText
-                    )
+            )
+            Text(
+                text = "SEGURE",
+                style = TextStyle(
+                    fontFamily = ShareTechMonoFamily,
+                    fontSize = 8.sp,
+                    color = if (isThrottlePressed) ApexColors.RacingRedHot else ApexColors.MutedText
                 )
-            }
+            )
         }
     }
 }

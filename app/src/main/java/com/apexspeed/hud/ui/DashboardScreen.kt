@@ -13,15 +13,20 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -47,6 +52,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.apexspeed.hud.dashcam.DashcamLayoutMode
 import com.apexspeed.hud.dashcam.DashcamResolution
 import com.apexspeed.hud.dashcam.DashcamSettingsSheet
@@ -54,12 +60,14 @@ import com.apexspeed.hud.dashcam.DashcamSplitMode
 import com.apexspeed.hud.dashcam.DashcamUiState
 import com.apexspeed.hud.dashcam.DraggableFloatingWindow
 import com.apexspeed.hud.dashcam.FloatingMiniSpeedometer
-import com.apexspeed.hud.dashcam.LiveCameraPreview
+import com.apexspeed.hud.dashcam.PersistentCameraHost
 import com.apexspeed.hud.dashcam.SpeedoScaleOption
+import com.apexspeed.hud.media.MediaPlayerUiState
 import com.apexspeed.hud.model.GaugeStyle
 import com.apexspeed.hud.model.OperatingMode
 import com.apexspeed.hud.model.TelemetryUiState
 import com.apexspeed.hud.ui.components.AutoHideControlBar
+import com.apexspeed.hud.ui.components.AutomotiveMediaPlayerCard
 import com.apexspeed.hud.ui.components.BottomTelemetryStrip
 import com.apexspeed.hud.ui.components.SimulatorActionControls
 import com.apexspeed.hud.ui.components.TopTelemetryBadges
@@ -83,8 +91,9 @@ import kotlinx.coroutines.launch
 fun DashboardScreen(
     state: TelemetryUiState,
     dashcamState: DashcamUiState,
+    mediaState: MediaPlayerUiState,
     onRequestLocationPermission: () -> Unit,
-    onSelectMode: (OperatingMode) -> Unit,
+    onToggleSimulationMode: (Boolean) -> Unit,
     onThrottleChanged: (Boolean) -> Unit,
     onToggleAutoDemo: () -> Unit,
     onSelectGauge: (GaugeStyle) -> Unit,
@@ -95,6 +104,13 @@ fun DashboardScreen(
     onToggleEngineSound: () -> Unit,
     onCycleEngineProfile: () -> Unit,
     onResetTrip: () -> Unit,
+    onToggleShowMediaPlayer: () -> Unit,
+    onMediaPrevious: () -> Unit,
+    onMediaPlayPause: () -> Unit,
+    onMediaNext: () -> Unit,
+    onOpenMusicPlayer: () -> Unit,
+    onOpenNotificationListenerSettings: () -> Unit,
+    onSelectDefaultMusicPlayer: (String?) -> Unit,
     onToggleRecord: () -> Unit,
     onCycleLayout: () -> Unit,
     onSwapPipMode: () -> Unit,
@@ -114,13 +130,14 @@ fun DashboardScreen(
     )
     val coroutineScope = rememberCoroutineScope()
 
-    // Auto-hide controls after 5 seconds without touch
-    var controlsVisible by remember { mutableStateOf(true) }
+    // Auto-hide OEM control panel after 5 seconds without touch
+    var controlsVisible by remember { mutableStateOf(false) }
     var interactionTick by remember { mutableIntStateOf(0) }
 
     // Brief gauge name banner on swipe/switch
     var showGaugeToast by remember { mutableStateOf(false) }
     var toastStyle by remember { mutableStateOf(state.selectedGauge) }
+    var initializedGaugeToast by remember { mutableStateOf(false) }
 
     // Brief toast for layout switching
     var showLayoutToast by remember { mutableStateOf(false) }
@@ -162,10 +179,14 @@ fun DashboardScreen(
         if (style != state.selectedGauge) {
             onSelectGauge(style)
         }
-        toastStyle = style
-        showGaugeToast = true
-        delay(1700L)
-        showGaugeToast = false
+        if (initializedGaugeToast) {
+            toastStyle = style
+            showGaugeToast = true
+            delay(1600L)
+            showGaugeToast = false
+        } else {
+            initializedGaugeToast = true
+        }
     }
 
     // Soft pulsing red border glow when over speed limit
@@ -186,12 +207,11 @@ fun DashboardScreen(
         label = "speedoScale"
     )
 
-    // Reusable 10-gauge HorizontalPager (untouched gauges!)
+    // Reusable 10-gauge HorizontalPager (all 10 gauges preserved intact)
     val speedometerPager: @Composable (Modifier) -> Unit = { pagerModifier ->
         HorizontalPager(
             state = pagerState,
             modifier = pagerModifier
-                .fillMaxSize()
                 .graphicsLayer {
                     scaleX = animatedSpeedoScale
                     scaleY = animatedSpeedoScale
@@ -241,95 +261,83 @@ fun DashboardScreen(
                 )
             }
     ) {
-        // 4 Flexible Layout Modes (Zero-cut: Preview attaches/detaches surfaceProvider only)
-        when (dashcamState.layoutMode) {
-            DashcamLayoutMode.SPEEDOMETER_ONLY -> {
-                speedometerPager(Modifier.fillMaxSize())
-            }
+        // Primary Content Layer: Gauges + Single Persistent TextureView Camera Host
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isLandscape = maxWidth > maxHeight
 
-            DashcamLayoutMode.SPEEDOMETER_WITH_MINI_CAM -> {
-                speedometerPager(Modifier.fillMaxSize())
-
-                DraggableFloatingWindow(
-                    floatingSize = dashcamState.floatingSize,
-                    onCycleSize = {
-                        interactionTick++
-                        onCycleFloatingSize()
-                    },
-                    onSwapPip = {
-                        interactionTick++
-                        onSwapPipMode()
-                    }
-                ) {
-                    LiveCameraPreview(
-                        isRecording = dashcamState.isRecording,
-                        elapsedText = dashcamState.formattedElapsed,
-                        modifier = Modifier.fillMaxSize()
+            // Speedometer Pager (shown in VEL, PiP, and 50/50 modes)
+            when (dashcamState.layoutMode) {
+                DashcamLayoutMode.SPEEDOMETER_ONLY,
+                DashcamLayoutMode.SPEEDOMETER_WITH_MINI_CAM -> {
+                    speedometerPager(
+                        Modifier
+                            .fillMaxSize()
+                            .zIndex(0f)
                     )
                 }
-            }
 
-            DashcamLayoutMode.SPLIT_SCREEN -> {
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val isLandscape = maxWidth > maxHeight
+                DashcamLayoutMode.SPLIT_SCREEN -> {
                     if (isLandscape) {
-                        Row(modifier = Modifier.fillMaxSize()) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                            ) {
-                                speedometerPager(Modifier.fillMaxSize())
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .width(2.dp)
-                                    .fillMaxHeight()
-                                    .background(Color.White.copy(alpha = 0.22f))
-                            )
-                            LiveCameraPreview(
-                                isRecording = dashcamState.isRecording,
-                                elapsedText = dashcamState.formattedElapsed,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                            )
-                        }
+                        val halfW = maxWidth / 2f
+                        speedometerPager(
+                            Modifier
+                                .width(halfW)
+                                .fillMaxHeight()
+                                .zIndex(0f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .offset(x = halfW)
+                                .width(1.5.dp)
+                                .fillMaxHeight()
+                                .background(Color(0xFF283347))
+                                .zIndex(2f)
+                        )
                     } else {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                            ) {
-                                speedometerPager(Modifier.fillMaxSize())
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(2.dp)
-                                    .background(Color.White.copy(alpha = 0.22f))
-                            )
-                            LiveCameraPreview(
-                                isRecording = dashcamState.isRecording,
-                                elapsedText = dashcamState.formattedElapsed,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                            )
-                        }
+                        val halfH = maxHeight / 2f
+                        speedometerPager(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(halfH)
+                                .zIndex(0f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .offset(y = halfH)
+                                .fillMaxWidth()
+                                .height(1.5.dp)
+                                .background(Color(0xFF283347))
+                                .zIndex(2f)
+                        )
                     }
+                }
+
+                DashcamLayoutMode.CAMERA_WITH_MINI_SPEEDO -> {
+                    // Fullscreen camera occupies zIndex(0f); mini speedometer floats above at zIndex(2f)
                 }
             }
 
-            DashcamLayoutMode.CAMERA_WITH_MINI_SPEEDO -> {
-                // Fullscreen Dashcam + Draggable Translucent Dark-Glass Mini Speedometer
-                LiveCameraPreview(
-                    isRecording = dashcamState.isRecording,
-                    elapsedText = dashcamState.formattedElapsed,
-                    modifier = Modifier.fillMaxSize()
+            // Single persistent PreviewView across PiP <-> 50/50 <-> CAM (never destroyed on mode switch!)
+            if (dashcamState.layoutMode.usesCameraPreview()) {
+                PersistentCameraHost(
+                    layoutMode = dashcamState.layoutMode,
+                    floatingSize = dashcamState.floatingSize,
+                    containerWidth = maxWidth,
+                    containerHeight = maxHeight,
+                    isLandscape = isLandscape,
+                    onCycleSize = {
+                        interactionTick++
+                        onCycleFloatingSize()
+                    },
+                    onSwapPip = {
+                        interactionTick++
+                        onSwapPipMode()
+                    }
                 )
+            }
 
+            // Floating Mini Speedometer overlay in Fullscreen Camera mode (CAM)
+            if (dashcamState.layoutMode == DashcamLayoutMode.CAMERA_WITH_MINI_SPEEDO) {
                 DraggableFloatingWindow(
                     floatingSize = dashcamState.floatingSize,
                     onCycleSize = {
@@ -339,7 +347,8 @@ fun DashboardScreen(
                     onSwapPip = {
                         interactionTick++
                         onSwapPipMode()
-                    }
+                    },
+                    modifier = Modifier.zIndex(2f)
                 ) {
                     FloatingMiniSpeedometer(
                         state = state,
@@ -389,156 +398,209 @@ fun DashboardScreen(
             )
         }
 
-        // Top discreet status badges (GPS Signal + REC/LAYOUT/Settings + 0-100 Drag Timer)
-        TopTelemetryBadges(
-            state = state,
-            dashcamState = dashcamState,
-            onRequestGpsOrToggle = {
-                interactionTick++
-                if (!state.hasLocationPermission) {
-                    onRequestLocationPermission()
-                } else {
-                    onSelectMode(
-                        if (state.operatingMode == OperatingMode.GPS) OperatingMode.SIMULATOR
-                        else OperatingMode.GPS
+        // Safe-Area HUD Overlay Layer (protects all bars from notches, clock, status & nav bars)
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .displayCutoutPadding()
+        ) {
+            val safeWidth = maxWidth
+
+            // Top OEM Telemetry Bar (GPS + single ● REC 00:00 + LAYOUT + Settings + 0-100)
+            TopTelemetryBadges(
+                state = state,
+                dashcamState = dashcamState,
+                onGpsBadgeClick = {
+                    interactionTick++
+                    when {
+                        !state.hasLocationPermission -> onRequestLocationPermission()
+                        state.operatingMode == OperatingMode.SIMULATOR -> onToggleSimulationMode(false)
+                        else -> controlsVisible = !controlsVisible
+                    }
+                },
+                onToggleRecord = {
+                    interactionTick++
+                    onToggleRecord()
+                },
+                onCycleLayout = {
+                    interactionTick++
+                    onCycleLayout()
+                },
+                onOpenDashcamSettings = {
+                    interactionTick++
+                    onOpenDashcamSettings()
+                },
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+
+            // Brief floating gauge/layout/error banner
+            AnimatedVisibility(
+                visible = showGaugeToast || showLayoutToast || dashcamState.errorMessage != null,
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(340)),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 52.dp)
+            ) {
+                val isErr = dashcamState.errorMessage != null
+                val titleText = when {
+                    isErr -> dashcamState.errorMessage!!.uppercase()
+                    showLayoutToast -> "LAYOUT: ${dashcamState.layoutMode.label.uppercase()}"
+                    else -> "${toastStyle.ordinal + 1}/10  •  ${toastStyle.displayName.uppercase()}"
+                }
+                val subText = when {
+                    isErr -> "DASHCAM"
+                    showLayoutToast -> if (dashcamState.isRecording) "GRAVAÇÃO MANTIDA ●" else "PRÉVIA AO VIVO"
+                    else -> toastStyle.category
+                }
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isErr) Color(0xE6280B10) else Color(0xE6080B12))
+                        .border(
+                            1.dp,
+                            if (isErr) ApexColors.RacingRedHot.copy(alpha = 0.7f) else Color(0xFF1E2636),
+                            RoundedCornerShape(10.dp)
+                        )
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = titleText,
+                        style = TextStyle(
+                            fontFamily = OrbitronFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.5.sp,
+                            letterSpacing = 1.sp,
+                            color = Color.White
+                        )
+                    )
+                    Text(
+                        text = subText,
+                        style = TextStyle(
+                            fontFamily = ShareTechMonoFamily,
+                            fontSize = 8.sp,
+                            letterSpacing = 1.6.sp,
+                            color = if (isErr) ApexColors.RacingRedHot else ApexColors.IceBlue
+                        )
                     )
                 }
-            },
-            onToggleRecord = {
-                interactionTick++
-                onToggleRecord()
-            },
-            onCycleLayout = {
-                interactionTick++
-                onCycleLayout()
-            },
-            onOpenDashcamSettings = {
-                interactionTick++
-                onOpenDashcamSettings()
-            },
-            modifier = Modifier.align(Alignment.TopCenter)
-        )
+            }
 
-        // Brief floating gauge/layout/error banner
-        AnimatedVisibility(
-            visible = showGaugeToast || showLayoutToast || dashcamState.errorMessage != null,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(380)),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 48.dp)
-        ) {
-            val isErr = dashcamState.errorMessage != null
-            val titleText = when {
-                isErr -> dashcamState.errorMessage!!.uppercase()
-                showLayoutToast -> "LAYOUT: ${dashcamState.layoutMode.label.uppercase()}"
-                else -> "${toastStyle.ordinal + 1}/10  •  ${toastStyle.displayName.uppercase()}"
-            }
-            val subText = when {
-                isErr -> "DASHCAM"
-                showLayoutToast -> if (dashcamState.isRecording) "GRAVAÇÃO MANTIDA ●" else "PRÉVIA AO VIVO"
-                else -> toastStyle.category
-            }
+            // Bottom Overlay Stack with >= 14.dp horizontal safe margin
             Column(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(if (isErr) Color(0xCC2A090D) else Color(0xB8080D16))
-                    .border(
-                        1.dp,
-                        if (isErr) ApexColors.RacingRedHot else ApexColors.IceBlue.copy(alpha = 0.4f),
-                        RoundedCornerShape(50)
-                    )
-                    .padding(horizontal = 16.dp, vertical = 5.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = titleText,
-                    style = TextStyle(
-                        fontFamily = OrbitronFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.5.sp,
-                        letterSpacing = 1.sp,
-                        color = Color.White
+                // Simulator test buttons ONLY when manually enabled inside menu/settings
+                if (state.operatingMode == OperatingMode.SIMULATOR) {
+                    SimulatorActionControls(
+                        isThrottlePressed = state.isThrottlePressed,
+                        isAutoDemoActive = state.isAutoDemoActive,
+                        onThrottleChanged = onThrottleChanged,
+                        onToggleAutoDemo = {
+                            interactionTick++
+                            onToggleAutoDemo()
+                        },
+                        onExitSimMode = {
+                            interactionTick++
+                            onToggleSimulationMode(false)
+                        }
                     )
-                )
-                Text(
-                    text = subText,
-                    style = TextStyle(
-                        fontFamily = ShareTechMonoFamily,
-                        fontSize = 8.sp,
-                        letterSpacing = 1.8.sp,
-                        color = if (isErr) ApexColors.RacingRedHot else ApexColors.IceBlue
-                    )
-                )
-            }
-        }
-
-        // Bottom overlay stack: Telemetry Strip + Simulator controls + Auto-Hide Control Dock
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // Compact Simulator buttons visible whenever in Simulator mode
-            if (state.operatingMode == OperatingMode.SIMULATOR) {
-                SimulatorActionControls(
-                    isThrottlePressed = state.isThrottlePressed,
-                    isAutoDemoActive = state.isAutoDemoActive,
-                    onThrottleChanged = onThrottleChanged,
-                    onToggleAutoDemo = {
-                        interactionTick++
-                        onToggleAutoDemo()
-                    },
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-            }
-
-            // Persistent compact trip computer strip
-            BottomTelemetryStrip(
-                state = state,
-                onResetTrip = {
-                    interactionTick++
-                    onResetTrip()
-                },
-                modifier = Modifier.padding(bottom = if (controlsVisible) 2.dp else 10.dp)
-            )
-
-            // Auto-hiding translucent control dock (5s idle)
-            AutoHideControlBar(
-                visible = controlsVisible,
-                state = state,
-                speedoScale = dashcamState.speedoScale,
-                onInteraction = { interactionTick++ },
-                onSelectMode = { mode ->
-                    if (mode == OperatingMode.GPS && !state.hasLocationPermission) {
-                        onRequestLocationPermission()
-                    }
-                    onSelectMode(mode)
-                },
-                onCycleSpeedLimit = onCycleSpeedLimit,
-                onToggleAlertSound = onToggleAlertSound,
-                onToggleHudMirror = onToggleHudMirror,
-                onToggleEngineSound = onToggleEngineSound,
-                onCycleEngineProfile = onCycleEngineProfile,
-                onSelectSpeedoScale = onSelectSpeedoScale,
-                onSelectGauge = { style ->
-                    onSelectGauge(style)
-                    coroutineScope.launch {
-                        pagerState.animateScrollToPage(style.ordinal)
-                    }
                 }
-            )
+
+                // Wide Landscape: side-by-side compact Media Player + Trip Strip to keep gauges huge
+                if (state.showMediaPlayer && safeWidth >= 760.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AutomotiveMediaPlayerCard(
+                            mediaState = mediaState,
+                            onPrevious = onMediaPrevious,
+                            onPlayPause = onMediaPlayPause,
+                            onNext = onMediaNext,
+                            onOpenPlayer = onOpenMusicPlayer,
+                            onRequestNotificationAccess = onOpenNotificationListenerSettings,
+                            modifier = Modifier.weight(1f)
+                        )
+                        BottomTelemetryStrip(
+                            state = state,
+                            onResetTrip = {
+                                interactionTick++
+                                onResetTrip()
+                            },
+                            modifier = Modifier.width(292.dp)
+                        )
+                    }
+                } else {
+                    // Portrait / Compact Landscape: Large Automotive Media Player right above Trip Strip
+                    if (state.showMediaPlayer) {
+                        AutomotiveMediaPlayerCard(
+                            mediaState = mediaState,
+                            onPrevious = onMediaPrevious,
+                            onPlayPause = onMediaPlayPause,
+                            onNext = onMediaNext,
+                            onOpenPlayer = onOpenMusicPlayer,
+                            onRequestNotificationAccess = onOpenNotificationListenerSettings
+                        )
+                    }
+
+                    BottomTelemetryStrip(
+                        state = state,
+                        onResetTrip = {
+                            interactionTick++
+                            onResetTrip()
+                        }
+                    )
+                }
+
+                // OEM Auto-Hide Control Panel (hides automatically after 5s)
+                AutoHideControlBar(
+                    visible = controlsVisible,
+                    state = state,
+                    speedoScale = dashcamState.speedoScale,
+                    onInteraction = { interactionTick++ },
+                    onToggleSimulationMode = onToggleSimulationMode,
+                    onToggleShowMediaPlayer = onToggleShowMediaPlayer,
+                    onCycleSpeedLimit = onCycleSpeedLimit,
+                    onToggleAlertSound = onToggleAlertSound,
+                    onToggleHudMirror = onToggleHudMirror,
+                    onToggleEngineSound = onToggleEngineSound,
+                    onCycleEngineProfile = onCycleEngineProfile,
+                    onSelectSpeedoScale = onSelectSpeedoScale,
+                    onOpenSettings = onOpenDashcamSettings,
+                    onSelectGauge = { style ->
+                        onSelectGauge(style)
+                        coroutineScope.launch {
+                            pagerState.animateScrollToPage(style.ordinal)
+                        }
+                    }
+                )
+            }
         }
 
-        // Dark OLED Dashcam settings sheet
+        // OEM Dark Glass Settings Modal (Dashcam + Music Player / AURA + Simulation Mode)
         if (dashcamState.showSettingsSheet) {
             DashcamSettingsSheet(
                 dashcamState = dashcamState,
+                telemetryState = state,
+                mediaState = mediaState,
                 onDismiss = onDismissDashcamSettings,
                 onSelectResolution = onSelectDashcamResolution,
                 onToggleAudio = onToggleDashcamAudio,
-                onSelectSplitMode = onSelectDashcamSplitMode
+                onSelectSplitMode = onSelectDashcamSplitMode,
+                onToggleShowMediaPlayer = onToggleShowMediaPlayer,
+                onOpenNotificationListenerSettings = onOpenNotificationListenerSettings,
+                onSelectDefaultMusicPlayer = onSelectDefaultMusicPlayer,
+                onToggleSimulationMode = onToggleSimulationMode
             )
         }
     }

@@ -87,7 +87,7 @@ data class TelemetryUiState(
     val bestZeroToHundredSec: Float? = null,
 
     // Modes & settings
-    val operatingMode: OperatingMode = OperatingMode.SIMULATOR,
+    val operatingMode: OperatingMode = OperatingMode.GPS,
     val gpsQuality: GpsSignalQuality = GpsSignalQuality.SEARCHING,
     val gpsAccuracyMeters: Float? = null,
     val hasLocationPermission: Boolean = false,
@@ -98,5 +98,7 @@ data class TelemetryUiState(
     val engineSoundEnabled: Boolean = false,
     val engineSoundProfile: EngineSoundProfile = EngineSoundProfile.TURBO_4CC,
     val onixColorScheme: OnixColorScheme = OnixColorScheme.ICE_BLUE,
-    val selectedGauge: GaugeStyle = GaugeStyle.ONIX_GM
+    val selectedGauge: GaugeStyle = GaugeStyle.ONIX_GM,
+    val showMediaPlayer: Boolean = true,
+    val defaultMusicPlayerPackage: String? = null
 )

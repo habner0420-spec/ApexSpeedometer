@@ -18,6 +18,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.apexspeed.hud.dashcam.DashcamController
 import com.apexspeed.hud.engine.TelemetryViewModel
+import com.apexspeed.hud.media.MediaControlManager
 import com.apexspeed.hud.model.OperatingMode
 import com.apexspeed.hud.ui.DashboardScreen
 import com.apexspeed.hud.ui.theme.ApexSpeedTheme
@@ -63,27 +64,24 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         enterImmersiveFullscreen()
 
-        // Check existing location permission state immediately
-        val hasFine = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        val hasCoarse = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        viewModel.onLocationPermissionResult(hasFine || hasCoarse)
+        // Initialize real-time MediaSession / AURA controller
+        MediaControlManager.initialize(this)
+
+        // Sync existing location permission immediately (starts directly in GPS mode)
+        syncLocationPermissionState()
 
         setContent {
             ApexSpeedTheme {
                 val uiState by viewModel.uiState.collectAsState()
                 val dashcamState by DashcamController.state.collectAsState()
+                val mediaState by MediaControlManager.state.collectAsState()
 
                 DashboardScreen(
                     state = uiState,
                     dashcamState = dashcamState,
+                    mediaState = mediaState,
                     onRequestLocationPermission = { requestLocationPermissions() },
-                    onSelectMode = { mode -> viewModel.setOperatingMode(mode) },
+                    onToggleSimulationMode = { enabled -> viewModel.setSimulationTestMode(enabled) },
                     onThrottleChanged = { pressed -> viewModel.setThrottlePressed(pressed) },
                     onToggleAutoDemo = { viewModel.toggleAutoDemo() },
                     onSelectGauge = { style -> viewModel.selectGauge(style) },
@@ -94,9 +92,18 @@ class MainActivity : ComponentActivity() {
                     onToggleEngineSound = { viewModel.toggleEngineSound() },
                     onCycleEngineProfile = { viewModel.cycleEngineProfile() },
                     onResetTrip = { viewModel.resetTrip() },
+                    onToggleShowMediaPlayer = { viewModel.toggleShowMediaPlayer() },
+                    onMediaPrevious = { MediaControlManager.skipPrevious(this) },
+                    onMediaPlayPause = { MediaControlManager.playPause(this) },
+                    onMediaNext = { MediaControlManager.skipNext(this) },
+                    onOpenMusicPlayer = { MediaControlManager.openCurrentOrDefaultPlayer(this) },
+                    onOpenNotificationListenerSettings = {
+                        MediaControlManager.openNotificationListenerSettings(this)
+                    },
+                    onSelectDefaultMusicPlayer = { pkg -> viewModel.setDefaultMusicPlayerPackage(pkg) },
                     onToggleRecord = { handleToggleRecord() },
                     onCycleLayout = { handleCycleLayout() },
-                    onSwapPipMode = { DashcamController.swapPipMode() },
+                    onSwapPipMode = { handleSwapPipMode() },
                     onCycleFloatingSize = { DashcamController.cycleFloatingSize() },
                     onSelectSpeedoScale = { scale -> DashcamController.setSpeedoScale(scale) },
                     onOpenDashcamSettings = { DashcamController.setSettingsSheetVisible(true) },
@@ -123,6 +130,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Re-check notification listener access (e.g. after returning from Android Settings)
+        MediaControlManager.refreshState(this)
+        syncLocationPermissionState()
+    }
+
     override fun onStop() {
         super.onStop()
         // Release idle preview if not recording; if recording, keep ForegroundService running undisturbed!
@@ -136,6 +150,18 @@ class MainActivity : ComponentActivity() {
         if (hasFocus) {
             enterImmersiveFullscreen()
         }
+    }
+
+    private fun syncLocationPermissionState() {
+        val hasFine = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        viewModel.onLocationPermissionResult(hasFine || hasCoarse)
     }
 
     private fun handleToggleRecord() {
@@ -161,6 +187,14 @@ class MainActivity : ComponentActivity() {
             if (!DashcamController.state.value.isRecording) {
                 DashcamController.releasePreviewIfIdle(this)
             }
+        }
+    }
+
+    private fun handleSwapPipMode() {
+        val targetLayout = DashcamController.state.value.layoutMode.swappedPipMode()
+        runWithDashcamPermissions(includeAudio = DashcamController.state.value.audioEnabled) {
+            DashcamController.ensurePreviewService(this)
+            DashcamController.setLayoutMode(targetLayout)
         }
     }
 

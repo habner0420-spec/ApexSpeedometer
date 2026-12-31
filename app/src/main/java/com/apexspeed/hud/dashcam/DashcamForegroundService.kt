@@ -71,6 +71,7 @@ class DashcamForegroundService : LifecycleService() {
     private var isRestartingForSplit = false
     private var currentFileDisplayName: String? = null
     private var notificationManager: NotificationManager? = null
+    private var lastAttachedSurfaceProvider: Preview.SurfaceProvider? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -83,8 +84,17 @@ class DashcamForegroundService : LifecycleService() {
 
         // Attach/detach Preview SurfaceProvider dynamically without ever touching VideoCapture
         DashcamController.registerSurfaceListener { provider ->
-            previewUseCase?.setSurfaceProvider(provider)
+            ContextCompat.getMainExecutor(this).execute {
+                applySurfaceProvider(provider)
+            }
         }
+    }
+
+    private fun applySurfaceProvider(provider: Preview.SurfaceProvider?) {
+        val useCase = previewUseCase ?: return
+        if (lastAttachedSurfaceProvider === provider) return
+        lastAttachedSurfaceProvider = provider
+        useCase.setSurfaceProvider(provider)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -182,8 +192,8 @@ class DashcamForegroundService : LifecycleService() {
         val desiredRes = DashcamController.state.value.resolution
         val existingProvider = cameraProvider
         if (existingProvider != null && videoCapture != null && boundResolution == desiredRes) {
-            // Already bound: just make sure current SurfaceProvider is linked!
-            previewUseCase?.setSurfaceProvider(DashcamController.getCurrentSurfaceProvider())
+            // Already bound: attach SurfaceProvider only if it actually changed
+            applySurfaceProvider(DashcamController.getCurrentSurfaceProvider())
             DashcamController.updateState { it.copy(isCameraReady = true) }
             if (pendingRecordAfterBind && activeRecording == null) {
                 pendingRecordAfterBind = false
@@ -225,9 +235,8 @@ class DashcamForegroundService : LifecycleService() {
                 .setQualitySelector(qualitySelector)
                 .build()
 
-            val newPreview = Preview.Builder().build().apply {
-                setSurfaceProvider(DashcamController.getCurrentSurfaceProvider())
-            }
+            val currentProvider = DashcamController.getCurrentSurfaceProvider()
+            val newPreview = Preview.Builder().build()
             val newVideoCapture = VideoCapture.withOutput(recorder)
 
             val selector = when {
@@ -243,6 +252,8 @@ class DashcamForegroundService : LifecycleService() {
             previewUseCase = newPreview
             videoCapture = newVideoCapture
             boundResolution = resolution
+            lastAttachedSurfaceProvider = null
+            applySurfaceProvider(currentProvider ?: DashcamController.getCurrentSurfaceProvider())
 
             DashcamController.updateState {
                 it.copy(isCameraReady = true, errorMessage = null)
@@ -422,6 +433,7 @@ class DashcamForegroundService : LifecycleService() {
     private fun detachAndShutdown() {
         stopTimer()
         previewUseCase?.setSurfaceProvider(null)
+        lastAttachedSurfaceProvider = null
         try {
             cameraProvider?.unbindAll()
         } catch (_: Exception) {
@@ -522,6 +534,7 @@ class DashcamForegroundService : LifecycleService() {
         }
         activeRecording = null
         previewUseCase?.setSurfaceProvider(null)
+        lastAttachedSurfaceProvider = null
         try {
             cameraProvider?.unbindAll()
         } catch (_: Exception) {

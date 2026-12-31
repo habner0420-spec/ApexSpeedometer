@@ -14,6 +14,7 @@ import androidx.lifecycle.viewModelScope
 import com.apexspeed.hud.audio.EngineSoundSynthesizer
 import com.apexspeed.hud.data.GpsLocationProvider
 import com.apexspeed.hud.data.TelemetryRepository
+import com.apexspeed.hud.media.MediaControlManager
 import com.apexspeed.hud.model.DragTimerPhase
 import com.apexspeed.hud.model.EngineSoundProfile
 import com.apexspeed.hud.model.GaugeStyle
@@ -65,6 +66,7 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val saved = repository.settingsFlow.first()
             lastOdoPersistedKm = saved.odometerKm
+            MediaControlManager.setDefaultPlayer(getApplication(), saved.defaultMusicPlayerPackage)
             _uiState.update {
                 it.copy(
                     odometerKm = saved.odometerKm,
@@ -73,7 +75,9 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
                     onixColorScheme = saved.onixColorScheme,
                     speedLimit = saved.speedLimit,
                     engineSoundProfile = saved.engineSoundProfile,
-                    soundAlertEnabled = saved.soundAlertEnabled
+                    soundAlertEnabled = saved.soundAlertEnabled,
+                    showMediaPlayer = saved.showMediaPlayer,
+                    defaultMusicPlayerPackage = saved.defaultMusicPlayerPackage
                 )
             }
         }
@@ -260,9 +264,13 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
                 startGpsUpdates()
             }
         } else {
+            // Stay in clean GPS mode (displaying NO_PERMISSION badge) — never force Simulator mode automatically
             stopGpsUpdates()
-            setOperatingMode(OperatingMode.SIMULATOR)
         }
+    }
+
+    fun setSimulationTestMode(enabled: Boolean) {
+        setOperatingMode(if (enabled) OperatingMode.SIMULATOR else OperatingMode.GPS)
     }
 
     fun setOperatingMode(mode: OperatingMode) {
@@ -314,8 +322,7 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
                 _uiState.update {
                     it.copy(
                         hasLocationPermission = false,
-                        gpsQuality = GpsSignalQuality.NO_PERMISSION,
-                        operatingMode = OperatingMode.SIMULATOR
+                        gpsQuality = GpsSignalQuality.NO_PERMISSION
                     )
                 }
             }
@@ -409,6 +416,19 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
                 dragLastSec = null
             )
         }
+    }
+
+    fun toggleShowMediaPlayer() {
+        val next = !_uiState.value.showMediaPlayer
+        _uiState.update { it.copy(showMediaPlayer = next) }
+        viewModelScope.launch { repository.saveShowMediaPlayer(next) }
+    }
+
+    fun setDefaultMusicPlayerPackage(packageName: String?) {
+        val cleanPkg = packageName?.takeIf { it.isNotBlank() }
+        _uiState.update { it.copy(defaultMusicPlayerPackage = cleanPkg) }
+        MediaControlManager.setDefaultPlayer(getApplication(), cleanPkg)
+        viewModelScope.launch { repository.saveDefaultMusicPlayerPackage(cleanPkg) }
     }
 
     override fun onSensorChanged(event: SensorEvent?) {

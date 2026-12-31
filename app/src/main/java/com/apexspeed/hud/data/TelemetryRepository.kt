@@ -25,7 +25,9 @@ data class PersistedSettings(
     val onixColorScheme: OnixColorScheme = OnixColorScheme.ICE_BLUE,
     val speedLimit: SpeedLimitOption = SpeedLimitOption.OFF,
     val engineSoundProfile: EngineSoundProfile = EngineSoundProfile.TURBO_4CC,
-    val soundAlertEnabled: Boolean = true
+    val soundAlertEnabled: Boolean = true,
+    val showMediaPlayer: Boolean = true,
+    val defaultMusicPlayerPackage: String? = null
 )
 
 class TelemetryRepository(private val context: Context) {
@@ -38,6 +40,8 @@ class TelemetryRepository(private val context: Context) {
         val SPEED_LIMIT_KMH = intPreferencesKey("speed_limit_kmh")
         val ENGINE_PROFILE = stringPreferencesKey("engine_sound_profile")
         val ALERT_SOUND_ENABLED = booleanPreferencesKey("alert_sound_enabled")
+        val SHOW_MEDIA_PLAYER = booleanPreferencesKey("show_media_player")
+        val DEFAULT_MUSIC_PLAYER_PKG = stringPreferencesKey("default_music_player_pkg")
     }
 
     val settingsFlow: Flow<PersistedSettings> = context.dataStore.data.map { prefs ->
@@ -55,6 +59,7 @@ class TelemetryRepository(private val context: Context) {
             ?: EngineSoundProfile.TURBO_4CC
 
         val bestRaw = prefs[Keys.BEST_0_100]
+        val savedPlayerPkg = prefs[Keys.DEFAULT_MUSIC_PLAYER_PKG]?.takeIf { it.isNotBlank() }
         PersistedSettings(
             odometerKm = prefs[Keys.ODOMETER_KM] ?: 0f,
             bestZeroToHundredSec = bestRaw?.takeIf { it > 0f },
@@ -62,7 +67,9 @@ class TelemetryRepository(private val context: Context) {
             onixColorScheme = onix,
             speedLimit = limit,
             engineSoundProfile = profile,
-            soundAlertEnabled = prefs[Keys.ALERT_SOUND_ENABLED] ?: true
+            soundAlertEnabled = prefs[Keys.ALERT_SOUND_ENABLED] ?: true,
+            showMediaPlayer = prefs[Keys.SHOW_MEDIA_PLAYER] ?: true,
+            defaultMusicPlayerPackage = savedPlayerPkg
         )
     }
 
@@ -92,5 +99,13 @@ class TelemetryRepository(private val context: Context) {
 
     suspend fun saveAlertSoundEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.ALERT_SOUND_ENABLED] = enabled }
+    }
+
+    suspend fun saveShowMediaPlayer(show: Boolean) {
+        context.dataStore.edit { it[Keys.SHOW_MEDIA_PLAYER] = show }
+    }
+
+    suspend fun saveDefaultMusicPlayerPackage(packageName: String?) {
+        context.dataStore.edit { it[Keys.DEFAULT_MUSIC_PLAYER_PKG] = packageName.orEmpty() }
     }
 }

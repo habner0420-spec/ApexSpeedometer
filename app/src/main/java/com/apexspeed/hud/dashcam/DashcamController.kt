@@ -40,12 +40,24 @@ object DashcamController {
     }
 
     /**
-     * Called by LiveCameraPreview when its PreviewView is created or disposed.
-     * Passing null simply detaches the preview surface without touching active recording.
+     * Called by LiveCameraPreview when its PreviewView is created or updated.
+     * Passing null detaches the preview surface without touching active recording.
      */
     fun setSurfaceProvider(provider: Preview.SurfaceProvider?) {
+        if (currentSurfaceProvider === provider) return
         currentSurfaceProvider = provider
         onSurfaceProviderChanged?.invoke(provider)
+    }
+
+    /**
+     * Safely detaches a SurfaceProvider ONLY if it is still the active provider.
+     * Prevents an old layout's onDispose from blacking out a newly attached PreviewView.
+     */
+    fun clearSurfaceProvider(provider: Preview.SurfaceProvider) {
+        if (currentSurfaceProvider === provider) {
+            currentSurfaceProvider = null
+            onSurfaceProviderChanged?.invoke(null)
+        }
     }
 
     fun getCurrentSurfaceProvider(): Preview.SurfaceProvider? = currentSurfaceProvider
