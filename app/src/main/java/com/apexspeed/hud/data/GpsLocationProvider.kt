@@ -21,7 +21,10 @@ data class GpsReading(
     val distanceDeltaKm: Float,
     val accuracyMeters: Float,
     val quality: GpsSignalQuality,
-    val timestampMs: Long
+    val timestampMs: Long,
+    val latitude: Double,
+    val longitude: Double,
+    val bearingDegrees: Float?
 )
 
 class GpsLocationProvider(context: Context) {
@@ -90,12 +93,22 @@ class GpsLocationProvider(context: Context) {
                 // Accumulate distance only when moving and accuracy is usable
                 var distanceDeltaKm = 0f
                 val prev = previousLocation
+                val movedMeters = prev?.distanceTo(loc) ?: 0f
                 if (prev != null && accuracy <= 25f && filteredSpeedKmh >= 2.0f) {
-                    val meters = prev.distanceTo(loc)
-                    if (meters in 0.5f..250f) {
-                        distanceDeltaKm = meters / 1000f
+                    if (movedMeters in 0.5f..250f) {
+                        distanceDeltaKm = movedMeters / 1000f
                     }
                 }
+
+                // Extract GPS bearing when available or derive from real displacement
+                val resolvedBearing: Float? = when {
+                    loc.hasBearing() && filteredSpeedKmh >= 2.5f -> ((loc.bearing % 360f) + 360f) % 360f
+                    prev != null && movedMeters >= 3.0f && filteredSpeedKmh >= 2.5f -> {
+                        ((prev.bearingTo(loc) % 360f) + 360f) % 360f
+                    }
+                    else -> null
+                }
+
                 previousLocation = loc
 
                 trySend(
@@ -104,7 +117,10 @@ class GpsLocationProvider(context: Context) {
                         distanceDeltaKm = distanceDeltaKm,
                         accuracyMeters = accuracy,
                         quality = quality,
-                        timestampMs = loc.time
+                        timestampMs = loc.time,
+                        latitude = loc.latitude,
+                        longitude = loc.longitude,
+                        bearingDegrees = resolvedBearing
                     )
                 )
             }

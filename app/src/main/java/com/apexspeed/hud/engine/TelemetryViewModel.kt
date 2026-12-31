@@ -6,6 +6,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.location.Location
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.SystemClock
@@ -19,6 +20,7 @@ import com.apexspeed.hud.model.DragTimerPhase
 import com.apexspeed.hud.model.EngineSoundProfile
 import com.apexspeed.hud.model.GaugeStyle
 import com.apexspeed.hud.model.GpsSignalQuality
+import com.apexspeed.hud.model.GpsTrackPoint
 import com.apexspeed.hud.model.OnixColorScheme
 import com.apexspeed.hud.model.OperatingMode
 import com.apexspeed.hud.model.SpeedLimitOption
@@ -304,17 +306,51 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
         gpsJob?.cancel()
         gpsJob = viewModelScope.launch {
             try {
+                val distBuffer = FloatArray(1)
                 gpsProvider.locationUpdates().collect { reading ->
                     latestGpsSpeedKmh = reading.speedKmh
                     lastGpsTimestampMs = SystemClock.elapsedRealtime()
                     _uiState.update { current ->
                         val newTrip = current.tripDistanceKm + reading.distanceDeltaKm
                         val newOdo = current.odometerKm + reading.distanceDeltaKm
+                        val newBearing = reading.bearingDegrees ?: current.bearingDegrees
+
+                        val updatedTrack = if (reading.accuracyMeters <= 35f) {
+                            val last = current.trackPoints.lastOrNull()
+                            val shouldAppend = if (last == null) {
+                                true
+                            } else {
+                                Location.distanceBetween(
+                                    last.latitude,
+                                    last.longitude,
+                                    reading.latitude,
+                                    reading.longitude,
+                                    distBuffer
+                                )
+                                distBuffer[0] >= 6f
+                            }
+                            if (shouldAppend) {
+                                val nextList = current.trackPoints + GpsTrackPoint(
+                                    latitude = reading.latitude,
+                                    longitude = reading.longitude
+                                )
+                                if (nextList.size > 1500) nextList.drop(nextList.size - 1500) else nextList
+                            } else {
+                                current.trackPoints
+                            }
+                        } else {
+                            current.trackPoints
+                        }
+
                         current.copy(
                             gpsQuality = reading.quality,
                             gpsAccuracyMeters = reading.accuracyMeters,
                             tripDistanceKm = newTrip,
-                            odometerKm = newOdo
+                            odometerKm = newOdo,
+                            latitude = reading.latitude,
+                            longitude = reading.longitude,
+                            bearingDegrees = newBearing,
+                            trackPoints = updatedTrack
                         )
                     }
                 }
@@ -413,7 +449,8 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
                 maxSpeedTripKmh = 0f,
                 dragPhase = if (it.speedKmh < 1.5f) DragTimerPhase.ARMED else DragTimerPhase.IDLE,
                 dragCurrentSec = 0f,
-                dragLastSec = null
+                dragLastSec = null,
+                trackPoints = emptyList()
             )
         }
     }

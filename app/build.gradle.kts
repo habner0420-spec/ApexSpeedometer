@@ -12,8 +12,8 @@ android {
         applicationId = "com.apexspeed.hud"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -76,6 +76,9 @@ dependencies {
 
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("com.google.android.gms:play-services-location:21.3.0")
+
+    // OSMdroid for 100% free real GPS maps & offline tile region caching
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
 
     // CameraX & LifecycleService for continuous background Dashcam recording
     val cameraxVersion = "1.4.1"

@@ -61,6 +61,11 @@ enum class DragTimerPhase {
     FINISHED
 }
 
+data class GpsTrackPoint(
+    val latitude: Double,
+    val longitude: Double
+)
+
 data class TelemetryUiState(
     val speedKmh: Float = 0f,
     val rawTargetSpeedKmh: Float = 0f,
@@ -85,6 +90,12 @@ data class TelemetryUiState(
     val dragCurrentSec: Float = 0f,
     val dragLastSec: Float? = null,
     val bestZeroToHundredSec: Float? = null,
+
+    // Live GPS coordinates & current trail for OSMdroid map
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val bearingDegrees: Float = 0f,
+    val trackPoints: List<GpsTrackPoint> = emptyList(),
 
     // Modes & settings
     val operatingMode: OperatingMode = OperatingMode.GPS,

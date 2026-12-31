@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.GpsNotFixed
 import androidx.compose.material.icons.rounded.GpsOff
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Timer
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apexspeed.hud.dashcam.DashcamUiState
+import com.apexspeed.hud.map.MapUiState
 import com.apexspeed.hud.model.DragTimerPhase
 import com.apexspeed.hud.model.GpsSignalQuality
 import com.apexspeed.hud.model.OperatingMode
@@ -51,15 +53,17 @@ private val TopBarDivider = Color(0xFF1C2333)
 
 /**
  * Clean OEM top telemetry bar with safe horizontal spacing, GPS status (left),
- * single REC 00:00 + LAYOUT + Settings controls (center), and 0-100 Drag Timer (right).
+ * single REC 00:00 + MAPA + LAYOUT + Settings controls (center), and 0-100 Drag Timer (right).
  * Zero duplicate recording timers overlapping the top-left corner.
  */
 @Composable
 fun TopTelemetryBadges(
     state: TelemetryUiState,
     dashcamState: DashcamUiState,
+    mapState: MapUiState,
     onGpsBadgeClick: () -> Unit,
     onToggleRecord: () -> Unit,
+    onCycleMapMode: () -> Unit,
     onCycleLayout: () -> Unit,
     onOpenDashcamSettings: () -> Unit,
     modifier: Modifier = Modifier
@@ -71,7 +75,7 @@ fun TopTelemetryBadges(
             .clip(RoundedCornerShape(12.dp))
             .background(TopBarBg)
             .border(1.dp, TopBarBorder, RoundedCornerShape(12.dp))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -94,22 +98,22 @@ fun TopTelemetryBadges(
             if (state.isAutoDemoActive) "DEMO" else "SIM"
         } else {
             val acc = state.gpsAccuracyMeters?.let { " ±${it.roundToInt()}m" } ?: ""
-            "${state.gpsQuality.label}$acc"
+            if (state.gpsQuality == GpsSignalQuality.NO_PERMISSION) "SEM GPS" else "GPS$acc"
         }
 
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
                 .clickable { onGpsBadgeClick() }
-                .padding(horizontal = 4.dp, vertical = 3.dp),
+                .padding(horizontal = 3.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Icon(
                 imageVector = signalIcon,
                 contentDescription = null,
                 tint = signalColor,
-                modifier = Modifier.size(13.dp)
+                modifier = Modifier.size(12.dp)
             )
             Text(
                 text = signalText.uppercase(),
@@ -117,8 +121,8 @@ fun TopTelemetryBadges(
                 overflow = TextOverflow.Ellipsis,
                 style = TextStyle(
                     fontFamily = ShareTechMonoFamily,
-                    fontSize = 9.5.sp,
-                    letterSpacing = 0.6.sp,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.4.sp,
                     color = Color.White.copy(alpha = 0.92f),
                     fontFeatureSettings = "tnum"
                 )
@@ -128,10 +132,10 @@ fun TopTelemetryBadges(
             }
         }
 
-        // Center: Single clean ● REC 00:00 + LAYOUT + Settings cluster
+        // Center: Single clean ● REC 00:00 + MAPA + LAYOUT + Settings cluster
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             val recActive = dashcamState.isRecording
             Row(
@@ -144,9 +148,9 @@ fun TopTelemetryBadges(
                         RoundedCornerShape(8.dp)
                     )
                     .clickable { onToggleRecord() }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = 7.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -155,18 +159,51 @@ fun TopTelemetryBadges(
                         .background(if (recActive) ApexColors.RacingRedHot else ApexColors.RacingRed.copy(alpha = 0.65f))
                 )
                 Text(
-                    text = if (recActive) "REC ${dashcamState.formattedElapsed}" else "REC",
+                    text = if (recActive) dashcamState.formattedElapsed else "REC",
                     style = TextStyle(
                         fontFamily = ShareTechMonoFamily,
-                        fontSize = 9.5.sp,
-                        letterSpacing = 0.6.sp,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.5.sp,
                         color = Color.White,
                         fontFeatureSettings = "tnum"
                     )
                 )
             }
 
-            // Layout Cycler (VEL -> PiP -> 50/50 -> CAM)
+            // MAPA 3-Mode Cycler (Sem Mapa -> Tela Dividida -> Mapa Tela Cheia)
+            val mapActive = mapState.displayMode.isMapVisible()
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (mapActive) Color(0xFF121D2D) else Color(0xFF101521))
+                    .border(
+                        1.dp,
+                        if (mapActive) ApexColors.IceBlue.copy(alpha = 0.62f) else TopBarDivider,
+                        RoundedCornerShape(8.dp)
+                    )
+                    .clickable { onCycleMapMode() }
+                    .padding(horizontal = 7.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Map,
+                    contentDescription = "Alternar modo do mapa",
+                    tint = if (mapActive) ApexColors.IceBlue else Color.White.copy(alpha = 0.8f),
+                    modifier = Modifier.size(12.dp)
+                )
+                Text(
+                    text = mapState.displayMode.shortLabel,
+                    style = TextStyle(
+                        fontFamily = ShareTechMonoFamily,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.4.sp,
+                        color = Color.White
+                    )
+                )
+            }
+
+            // Dashcam Layout Cycler (VEL -> PiP -> 50/50 -> CAM)
             val camActive = dashcamState.layoutMode.usesCameraPreview()
             Row(
                 modifier = Modifier
@@ -178,13 +215,13 @@ fun TopTelemetryBadges(
                         RoundedCornerShape(8.dp)
                     )
                     .clickable { onCycleLayout() }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = 7.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.GridView,
-                    contentDescription = "Alternar layout",
+                    contentDescription = "Alternar layout da câmera",
                     tint = if (camActive) ApexColors.IceBlue else Color.White.copy(alpha = 0.8f),
                     modifier = Modifier.size(12.dp)
                 )
@@ -192,8 +229,8 @@ fun TopTelemetryBadges(
                     text = dashcamState.layoutMode.shortLabel,
                     style = TextStyle(
                         fontFamily = ShareTechMonoFamily,
-                        fontSize = 9.5.sp,
-                        letterSpacing = 0.6.sp,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.4.sp,
                         color = Color.White
                     )
                 )
@@ -202,7 +239,7 @@ fun TopTelemetryBadges(
             // Settings Button
             Box(
                 modifier = Modifier
-                    .size(26.dp)
+                    .size(24.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(Color(0xFF101521))
                     .border(1.dp, TopBarDivider, RoundedCornerShape(8.dp))
@@ -213,7 +250,7 @@ fun TopTelemetryBadges(
                     imageVector = Icons.Rounded.Tune,
                     contentDescription = "Configurações",
                     tint = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(13.dp)
                 )
             }
         }

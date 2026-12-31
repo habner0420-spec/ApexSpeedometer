@@ -17,7 +17,10 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.apexspeed.hud.dashcam.DashcamController
+import com.apexspeed.hud.dashcam.DashcamLayoutMode
 import com.apexspeed.hud.engine.TelemetryViewModel
+import com.apexspeed.hud.map.MapController
+import com.apexspeed.hud.map.MapDisplayMode
 import com.apexspeed.hud.media.MediaControlManager
 import com.apexspeed.hud.model.OperatingMode
 import com.apexspeed.hud.ui.DashboardScreen
@@ -64,7 +67,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         enterImmersiveFullscreen()
 
-        // Initialize real-time MediaSession / AURA controller
+        // Mandatory OSMdroid & MapController init BEFORE any MapView is created
+        MapController.initialize(this)
+
+        // Initialize Automotive Media / AURA controller
         MediaControlManager.initialize(this)
 
         // Sync existing location permission immediately (starts directly in GPS mode)
@@ -75,11 +81,13 @@ class MainActivity : ComponentActivity() {
                 val uiState by viewModel.uiState.collectAsState()
                 val dashcamState by DashcamController.state.collectAsState()
                 val mediaState by MediaControlManager.state.collectAsState()
+                val mapState by MapController.state.collectAsState()
 
                 DashboardScreen(
                     state = uiState,
                     dashcamState = dashcamState,
                     mediaState = mediaState,
+                    mapState = mapState,
                     onRequestLocationPermission = { requestLocationPermissions() },
                     onToggleSimulationMode = { enabled -> viewModel.setSimulationTestMode(enabled) },
                     onThrottleChanged = { pressed -> viewModel.setThrottlePressed(pressed) },
@@ -98,6 +106,34 @@ class MainActivity : ComponentActivity() {
                     onMediaNext = { MediaControlManager.skipNext(this) },
                     onOpenMusicPlayer = { MediaControlManager.openCurrentOrDefaultPlayer(this) },
                     onSelectDefaultMusicPlayer = { pkg -> viewModel.setDefaultMusicPlayerPackage(pkg) },
+                    onCycleMapMode = { handleCycleMapMode() },
+                    onToggleFollowCar = { MapController.toggleFollowCarOrRecenter() },
+                    onDisableFollowCar = { MapController.setFollowCar(false) },
+                    onCycleMapStyle = { MapController.cycleTileStyle() },
+                    onOpenOfflineMaps = {
+                        MapController.refreshConnectivity(this)
+                        MapController.setOfflineManagerVisible(true)
+                    },
+                    onDismissOfflineMaps = { MapController.setOfflineManagerVisible(false) },
+                    onStartRegionDownload = { name, bounds, zoom16 ->
+                        MapController.startRegionDownload(this, name, bounds, zoom16)
+                    },
+                    onCancelRegionDownload = { MapController.cancelRegionDownload() },
+                    onFocusOfflineRegion = { region -> MapController.focusSavedRegion(region) },
+                    onRefreshOfflineRegionPois = { region -> MapController.refreshRegionPois(this, region) },
+                    onDeleteOfflineRegion = { id -> MapController.deleteSavedRegion(this, id) },
+                    onToggleForceOffline = { enabled -> MapController.setForceOfflineMode(enabled) },
+                    onOpenOfflineSearch = { MapController.setOfflineSearchVisible(true) },
+                    onDismissOfflineSearch = { MapController.setOfflineSearchVisible(false) },
+                    onSelectPoiFilter = { mode -> MapController.setPoiFilterMode(mode) },
+                    onSelectPoi = { poi -> MapController.selectPoi(poi) },
+                    onHighlightPoi = { poi -> MapController.highlightPoi(poi) },
+                    onClearHighlightedPoi = { MapController.clearHighlightedPoi() },
+                    onMapViewportChanged = { bounds, lat, lon ->
+                        MapController.updateMapViewport(bounds, lat, lon)
+                    },
+                    onConsumePendingFocus = { MapController.clearPendingFocusBounds() },
+                    onConsumePendingFocusPoint = { MapController.clearPendingFocusPoint() },
                     onToggleRecord = { handleToggleRecord() },
                     onCycleLayout = { handleCycleLayout() },
                     onSwapPipMode = { handleSwapPipMode() },
@@ -129,8 +165,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Re-check notification listener access (e.g. after returning from Android Settings)
         MediaControlManager.refreshState(this)
+        MapController.refreshConnectivity(this)
         syncLocationPermissionState()
     }
 
@@ -161,6 +197,25 @@ class MainActivity : ComponentActivity() {
         viewModel.onLocationPermissionResult(hasFine || hasCoarse)
     }
 
+    private fun handleCycleMapMode() {
+        MapController.refreshConnectivity(this)
+        val nextMapMode = MapController.cycleDisplayMode()
+        // Never interrupt active Dashcam background recording when opening a map layout!
+        // Only hide competing fullscreen/split camera preview surfaces; recording stays alive undisturbed.
+        if (nextMapMode.isMapVisible()) {
+            val currentCamLayout = DashcamController.state.value.layoutMode
+            val hideCamPreview = currentCamLayout == DashcamLayoutMode.SPLIT_SCREEN ||
+                currentCamLayout == DashcamLayoutMode.CAMERA_WITH_MINI_SPEEDO ||
+                (nextMapMode == MapDisplayMode.FULLSCREEN_WITH_HUD && currentCamLayout != DashcamLayoutMode.SPEEDOMETER_ONLY)
+            if (hideCamPreview) {
+                DashcamController.setLayoutMode(DashcamLayoutMode.SPEEDOMETER_ONLY)
+                if (!DashcamController.state.value.isRecording) {
+                    DashcamController.releasePreviewIfIdle(this)
+                }
+            }
+        }
+    }
+
     private fun handleToggleRecord() {
         val current = DashcamController.state.value
         if (current.isRecording) {
@@ -176,6 +231,10 @@ class MainActivity : ComponentActivity() {
         val nextLayout = DashcamController.state.value.layoutMode.next()
         if (nextLayout.usesCameraPreview()) {
             runWithDashcamPermissions(includeAudio = DashcamController.state.value.audioEnabled) {
+                // Return map to NONE when explicitly cycling into a camera preview layout
+                if (MapController.state.value.displayMode.isMapVisible()) {
+                    MapController.setDisplayMode(MapDisplayMode.NONE)
+                }
                 DashcamController.ensurePreviewService(this)
                 DashcamController.setLayoutMode(nextLayout)
             }
@@ -190,6 +249,9 @@ class MainActivity : ComponentActivity() {
     private fun handleSwapPipMode() {
         val targetLayout = DashcamController.state.value.layoutMode.swappedPipMode()
         runWithDashcamPermissions(includeAudio = DashcamController.state.value.audioEnabled) {
+            if (MapController.state.value.displayMode.isMapVisible()) {
+                MapController.setDisplayMode(MapDisplayMode.NONE)
+            }
             DashcamController.ensurePreviewService(this)
             DashcamController.setLayoutMode(targetLayout)
         }
