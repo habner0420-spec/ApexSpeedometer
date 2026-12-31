@@ -3,13 +3,12 @@
 Aplicativo Android nativo desenvolvido em **Kotlin + Jetpack Compose + Canvas 2D**, com estética escura OLED estilo *Need for Speed* / Automotive HMI, **100% offline** (fontes e gráficos embutidos em `res/`).
 
 ## 📲 Download do APK
-**[Clique aqui para baixar o ApexSpeed-v1.3.0.apk](https://github.com/habner0420-spec/ApexSpeedometer/raw/apk-download/ApexSpeed-v1.3.0.apk)**
+**[Clique aqui para baixar o ApexSpeed-v1.4.0.apk](https://github.com/habner0420-spec/ApexSpeedometer/raw/apk-download/ApexSpeed-v1.4.0.apk)**
 
-Ou acesse a página de Releases: [Releases no GitHub](https://github.com/habner0420-spec/ApexSpeedometer/releases/latest) / [ApexSpeed-v1.3.0.apk (branch `apk-download`)](https://github.com/habner0420-spec/ApexSpeedometer/blob/apk-download/ApexSpeed-v1.3.0.apk) — compatível com Android 8.0+ (API 26+).
+Ou acesse a página de Releases: [Releases no GitHub](https://github.com/habner0420-spec/ApexSpeedometer/releases/latest) / [ApexSpeed-v1.4.0.apk (branch `apk-download`)](https://github.com/habner0420-spec/ApexSpeedometer/blob/apk-download/ApexSpeed-v1.4.0.apk) — compatível com Android 8.0+ (API 26+).
 
 ## Recursos Principais
-- **Mapa GPS Real + Mapas Offline por Região (OSMdroid)** — 3 modos (`Sem Mapa`, `Tela Dividida` e `Mapa Tela Cheia + HUD Compacto`), estilo escuro *CartoDB Dark Matter* (com troca para *OSM Ruas* e *Esri Satélite*), seta vetorial seguindo o `bearing` do GPS, trajeto ciano, download offline por área visível ou raios (`10`, `20`, `35 km`) e chave **Forçar Modo Offline**.
-- **Locais Principais (POIs) & Busca Rápida 100% Offline (Overpass API)** — coleta automática por região de Postos, Oficinas/Borracharias, Hospitais/UPAs, Mercados/Farmácias e Polícia/PRF salvos em JSON local, chips de filtro no mapa, busca offline ordenada por distância do GPS e card de detalhe com linha tracejada de referência.
+- **Mini Painel de Gasto de Combustível (Sempre Visível)** — card OLED Dark Glass fixo no canto superior esquerdo exibindo em tempo real distância (`km`), litros gastos (`L`) e valor (`R$`), configurável com 1 toque (média `km/L`, preço `R$/L` e botão para zerar viagem) com persistência em DataStore.
 - **Player de Música Automotivo + AURA** — controles grandes (**Anterior**, **Play/Pause 56dp**, **Próxima**), detecção em tempo real de áudio tocando e botão 1-toque para abrir o **AURA** (ou outro player configurado).
 - **10 Velocímetros Exclusivos** (deslize para os lados para trocar):
   1. **Onix GM Digital** — 32 LEDs em arco superior + alternância *Azul Ice* / *Âmbar Clássico*

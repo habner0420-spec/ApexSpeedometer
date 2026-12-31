@@ -62,16 +62,6 @@ import com.apexspeed.hud.dashcam.DraggableFloatingWindow
 import com.apexspeed.hud.dashcam.FloatingMiniSpeedometer
 import com.apexspeed.hud.dashcam.PersistentCameraHost
 import com.apexspeed.hud.dashcam.SpeedoScaleOption
-import com.apexspeed.hud.map.AutomotiveMapView
-import com.apexspeed.hud.map.CompactMapSpeedHudCard
-import com.apexspeed.hud.map.MapDisplayMode
-import com.apexspeed.hud.map.MapUiState
-import com.apexspeed.hud.map.OfflineMapsDialog
-import com.apexspeed.hud.map.OfflinePoi
-import com.apexspeed.hud.map.OfflinePoiSearchDialog
-import com.apexspeed.hud.map.OfflineRegionRecord
-import com.apexspeed.hud.map.PoiFilterMode
-import com.apexspeed.hud.map.RegionBoundingBox
 import com.apexspeed.hud.media.MediaPlayerUiState
 import com.apexspeed.hud.model.GaugeStyle
 import com.apexspeed.hud.model.OperatingMode
@@ -79,6 +69,8 @@ import com.apexspeed.hud.model.TelemetryUiState
 import com.apexspeed.hud.ui.components.AutoHideControlBar
 import com.apexspeed.hud.ui.components.AutomotiveMediaPlayerCard
 import com.apexspeed.hud.ui.components.BottomTelemetryStrip
+import com.apexspeed.hud.ui.components.FuelConfigDialog
+import com.apexspeed.hud.ui.components.FuelCostMiniCard
 import com.apexspeed.hud.ui.components.SimulatorActionControls
 import com.apexspeed.hud.ui.components.TopTelemetryBadges
 import com.apexspeed.hud.ui.gauges.AudiRsCockpitGauge
@@ -102,7 +94,6 @@ fun DashboardScreen(
     state: TelemetryUiState,
     dashcamState: DashcamUiState,
     mediaState: MediaPlayerUiState,
-    mapState: MapUiState,
     onRequestLocationPermission: () -> Unit,
     onToggleSimulationMode: (Boolean) -> Unit,
     onThrottleChanged: (Boolean) -> Unit,
@@ -115,33 +106,13 @@ fun DashboardScreen(
     onToggleEngineSound: () -> Unit,
     onCycleEngineProfile: () -> Unit,
     onResetTrip: () -> Unit,
+    onUpdateFuelConfig: (kmPerLiter: Float, pricePerLiter: Float) -> Unit,
     onToggleShowMediaPlayer: () -> Unit,
     onMediaPrevious: () -> Unit,
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
     onOpenMusicPlayer: () -> Unit,
     onSelectDefaultMusicPlayer: (String?) -> Unit,
-    onCycleMapMode: () -> Unit,
-    onToggleFollowCar: () -> Unit,
-    onDisableFollowCar: () -> Unit,
-    onCycleMapStyle: () -> Unit,
-    onOpenOfflineMaps: () -> Unit,
-    onDismissOfflineMaps: () -> Unit,
-    onStartRegionDownload: (String, RegionBoundingBox, Boolean) -> Unit,
-    onCancelRegionDownload: () -> Unit,
-    onFocusOfflineRegion: (OfflineRegionRecord) -> Unit,
-    onRefreshOfflineRegionPois: (OfflineRegionRecord) -> Unit,
-    onDeleteOfflineRegion: (String) -> Unit,
-    onToggleForceOffline: (Boolean) -> Unit,
-    onOpenOfflineSearch: () -> Unit,
-    onDismissOfflineSearch: () -> Unit,
-    onSelectPoiFilter: (PoiFilterMode) -> Unit,
-    onSelectPoi: (OfflinePoi?) -> Unit,
-    onHighlightPoi: (OfflinePoi) -> Unit,
-    onClearHighlightedPoi: () -> Unit,
-    onMapViewportChanged: (RegionBoundingBox, Double, Double) -> Unit,
-    onConsumePendingFocus: () -> Unit,
-    onConsumePendingFocusPoint: () -> Unit,
     onToggleRecord: () -> Unit,
     onCycleLayout: () -> Unit,
     onSwapPipMode: () -> Unit,
@@ -165,16 +136,17 @@ fun DashboardScreen(
     var controlsVisible by remember { mutableStateOf(false) }
     var interactionTick by remember { mutableIntStateOf(0) }
 
+    // 1-tap Fuel Cost configuration dialog state
+    var showFuelConfigDialog by remember { mutableStateOf(false) }
+
     // Brief gauge name banner on swipe/switch
     var showGaugeToast by remember { mutableStateOf(false) }
     var toastStyle by remember { mutableStateOf(state.selectedGauge) }
     var initializedGaugeToast by remember { mutableStateOf(false) }
 
-    // Brief toast for layout switching (Dashcam or Map)
+    // Brief toast for Dashcam layout switching
     var showLayoutToast by remember { mutableStateOf(false) }
     var prevLayout by remember { mutableStateOf(dashcamState.layoutMode) }
-    var showMapModeToast by remember { mutableStateOf(false) }
-    var prevMapMode by remember { mutableStateOf(mapState.displayMode) }
 
     LaunchedEffect(controlsVisible, interactionTick) {
         if (controlsVisible) {
@@ -189,15 +161,6 @@ fun DashboardScreen(
             showLayoutToast = true
             delay(1500L)
             showLayoutToast = false
-        }
-    }
-
-    LaunchedEffect(mapState.displayMode) {
-        if (mapState.displayMode != prevMapMode) {
-            prevMapMode = mapState.displayMode
-            showMapModeToast = true
-            delay(1500L)
-            showMapModeToast = false
         }
     }
 
@@ -253,7 +216,6 @@ fun DashboardScreen(
     val speedometerPager: @Composable (Modifier) -> Unit = { pagerModifier ->
         HorizontalPager(
             state = pagerState,
-            userScrollEnabled = mapState.displayMode != MapDisplayMode.FULLSCREEN_WITH_HUD,
             modifier = pagerModifier
                 .graphicsLayer {
                     scaleX = animatedSpeedoScale
@@ -304,126 +266,22 @@ fun DashboardScreen(
                 )
             }
     ) {
-        // Primary Content Layer: Gauges + Persistent Camera Host + Real GPS Map
+        // Primary Content Layer: 10 Gauges + Single Persistent TextureView Camera Host
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isLandscape = maxWidth > maxHeight
-            val mapBottomInset = when {
-                state.showMediaPlayer && !isLandscape -> 205.dp
-                state.showMediaPlayer && isLandscape -> 104.dp
-                else -> 64.dp
-            }
 
-            when (mapState.displayMode) {
-                MapDisplayMode.NONE -> {
-                    // Existing Speedometer + Dashcam layouts (100% preserved)
-                    when (dashcamState.layoutMode) {
-                        DashcamLayoutMode.SPEEDOMETER_ONLY,
-                        DashcamLayoutMode.SPEEDOMETER_WITH_MINI_CAM -> {
-                            speedometerPager(
-                                Modifier
-                                    .fillMaxSize()
-                                    .zIndex(0f)
-                            )
-                        }
-
-                        DashcamLayoutMode.SPLIT_SCREEN -> {
-                            if (isLandscape) {
-                                val halfW = maxWidth / 2f
-                                speedometerPager(
-                                    Modifier
-                                        .width(halfW)
-                                        .fillMaxHeight()
-                                        .zIndex(0f)
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .offset(x = halfW)
-                                        .width(1.5.dp)
-                                        .fillMaxHeight()
-                                        .background(Color(0xFF283347))
-                                        .zIndex(2f)
-                                )
-                            } else {
-                                val halfH = maxHeight / 2f
-                                speedometerPager(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .height(halfH)
-                                        .zIndex(0f)
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .offset(y = halfH)
-                                        .fillMaxWidth()
-                                        .height(1.5.dp)
-                                        .background(Color(0xFF283347))
-                                        .zIndex(2f)
-                                )
-                            }
-                        }
-
-                        DashcamLayoutMode.CAMERA_WITH_MINI_SPEEDO -> {
-                            // Fullscreen camera occupies zIndex(0f); mini speedometer floats above at zIndex(2f)
-                        }
-                    }
-
-                    // Single persistent PreviewView across PiP <-> 50/50 <-> CAM
-                    if (dashcamState.layoutMode.usesCameraPreview()) {
-                        PersistentCameraHost(
-                            layoutMode = dashcamState.layoutMode,
-                            floatingSize = dashcamState.floatingSize,
-                            containerWidth = maxWidth,
-                            containerHeight = maxHeight,
-                            isLandscape = isLandscape,
-                            onCycleSize = {
-                                interactionTick++
-                                onCycleFloatingSize()
-                            },
-                            onSwapPip = {
-                                interactionTick++
-                                onSwapPipMode()
-                            }
-                        )
-                    }
-
-                    // Floating Mini Speedometer overlay in Fullscreen Camera mode (CAM)
-                    if (dashcamState.layoutMode == DashcamLayoutMode.CAMERA_WITH_MINI_SPEEDO) {
-                        DraggableFloatingWindow(
-                            floatingSize = dashcamState.floatingSize,
-                            onCycleSize = {
-                                interactionTick++
-                                onCycleFloatingSize()
-                            },
-                            onSwapPip = {
-                                interactionTick++
-                                onSwapPipMode()
-                            },
-                            modifier = Modifier.zIndex(2f)
-                        ) {
-                            FloatingMiniSpeedometer(
-                                state = state,
-                                floatingSize = dashcamState.floatingSize,
-                                onPrevGauge = {
-                                    interactionTick++
-                                    val prevIdx = (state.selectedGauge.ordinal - 1 + styles.size) % styles.size
-                                    val prev = styles[prevIdx]
-                                    onSelectGauge(prev)
-                                    coroutineScope.launch { pagerState.scrollToPage(prevIdx) }
-                                },
-                                onNextGauge = {
-                                    interactionTick++
-                                    val nextIdx = (state.selectedGauge.ordinal + 1) % styles.size
-                                    val next = styles[nextIdx]
-                                    onSelectGauge(next)
-                                    coroutineScope.launch { pagerState.scrollToPage(nextIdx) }
-                                }
-                            )
-                        }
-                    }
+            // Speedometer Pager (shown in VEL, PiP, and 50/50 modes)
+            when (dashcamState.layoutMode) {
+                DashcamLayoutMode.SPEEDOMETER_ONLY,
+                DashcamLayoutMode.SPEEDOMETER_WITH_MINI_CAM -> {
+                    speedometerPager(
+                        Modifier
+                            .fillMaxSize()
+                            .zIndex(0f)
+                    )
                 }
 
-                MapDisplayMode.SPLIT_SCREEN -> {
-                    // Half Speedometer + Half Real GPS Map (Map sits outside HorizontalPager -> zero swipe conflict!)
+                DashcamLayoutMode.SPLIT_SCREEN -> {
                     if (isLandscape) {
                         val halfW = maxWidth / 2f
                         speedometerPager(
@@ -439,30 +297,6 @@ fun DashboardScreen(
                                 .fillMaxHeight()
                                 .background(Color(0xFF283347))
                                 .zIndex(2f)
-                        )
-                        AutomotiveMapView(
-                            telemetryState = state,
-                            mapState = mapState,
-                            topControlsInset = 60.dp,
-                            filterChipsTopInset = 62.dp,
-                            bottomControlsInset = mapBottomInset,
-                            onToggleFollowCar = onToggleFollowCar,
-                            onDisableFollowCar = onDisableFollowCar,
-                            onCycleTileStyle = onCycleMapStyle,
-                            onOpenOfflineManager = onOpenOfflineMaps,
-                            onOpenOfflineSearch = onOpenOfflineSearch,
-                            onSelectPoiFilter = onSelectPoiFilter,
-                            onSelectPoi = onSelectPoi,
-                            onHighlightPoi = onHighlightPoi,
-                            onClearHighlightedPoi = onClearHighlightedPoi,
-                            onViewportChanged = onMapViewportChanged,
-                            onConsumePendingFocus = onConsumePendingFocus,
-                            onConsumePendingFocusPoint = onConsumePendingFocusPoint,
-                            modifier = Modifier
-                                .offset(x = halfW)
-                                .width(halfW)
-                                .fillMaxHeight()
-                                .zIndex(1f)
                         )
                     } else {
                         val halfH = maxHeight / 2f
@@ -480,75 +314,64 @@ fun DashboardScreen(
                                 .background(Color(0xFF283347))
                                 .zIndex(2f)
                         )
-                        AutomotiveMapView(
-                            telemetryState = state,
-                            mapState = mapState,
-                            topControlsInset = 8.dp,
-                            filterChipsTopInset = 8.dp,
-                            bottomControlsInset = mapBottomInset,
-                            onToggleFollowCar = onToggleFollowCar,
-                            onDisableFollowCar = onDisableFollowCar,
-                            onCycleTileStyle = onCycleMapStyle,
-                            onOpenOfflineManager = onOpenOfflineMaps,
-                            onOpenOfflineSearch = onOpenOfflineSearch,
-                            onSelectPoiFilter = onSelectPoiFilter,
-                            onSelectPoi = onSelectPoi,
-                            onHighlightPoi = onHighlightPoi,
-                            onClearHighlightedPoi = onClearHighlightedPoi,
-                            onViewportChanged = onMapViewportChanged,
-                            onConsumePendingFocus = onConsumePendingFocus,
-                            onConsumePendingFocusPoint = onConsumePendingFocusPoint,
-                            modifier = Modifier
-                                .offset(y = halfH)
-                                .fillMaxWidth()
-                                .height(halfH)
-                                .zIndex(1f)
-                        )
-                    }
-
-                    // Keep floating PiP camera alive if user had PiP enabled while splitting with map
-                    if (dashcamState.layoutMode == DashcamLayoutMode.SPEEDOMETER_WITH_MINI_CAM) {
-                        PersistentCameraHost(
-                            layoutMode = dashcamState.layoutMode,
-                            floatingSize = dashcamState.floatingSize,
-                            containerWidth = maxWidth,
-                            containerHeight = maxHeight,
-                            isLandscape = isLandscape,
-                            onCycleSize = {
-                                interactionTick++
-                                onCycleFloatingSize()
-                            },
-                            onSwapPip = {
-                                interactionTick++
-                                onSwapPipMode()
-                            }
-                        )
                     }
                 }
 
-                MapDisplayMode.FULLSCREEN_WITH_HUD -> {
-                    // Fullscreen Real GPS Map (Compact KM/H HUD rendered cleanly in Safe-Area layer)
-                    AutomotiveMapView(
-                        telemetryState = state,
-                        mapState = mapState,
-                        topControlsInset = 64.dp,
-                        filterChipsTopInset = 128.dp,
-                        bottomControlsInset = mapBottomInset,
-                        onToggleFollowCar = onToggleFollowCar,
-                        onDisableFollowCar = onDisableFollowCar,
-                        onCycleTileStyle = onCycleMapStyle,
-                        onOpenOfflineManager = onOpenOfflineMaps,
-                        onOpenOfflineSearch = onOpenOfflineSearch,
-                        onSelectPoiFilter = onSelectPoiFilter,
-                        onSelectPoi = onSelectPoi,
-                        onHighlightPoi = onHighlightPoi,
-                        onClearHighlightedPoi = onClearHighlightedPoi,
-                        onViewportChanged = onMapViewportChanged,
-                        onConsumePendingFocus = onConsumePendingFocus,
-                        onConsumePendingFocusPoint = onConsumePendingFocusPoint,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .zIndex(0f)
+                DashcamLayoutMode.CAMERA_WITH_MINI_SPEEDO -> {
+                    // Fullscreen camera occupies zIndex(0f); mini speedometer floats above at zIndex(2f)
+                }
+            }
+
+            // Single persistent PreviewView across PiP <-> 50/50 <-> CAM (never destroyed on mode switch!)
+            if (dashcamState.layoutMode.usesCameraPreview()) {
+                PersistentCameraHost(
+                    layoutMode = dashcamState.layoutMode,
+                    floatingSize = dashcamState.floatingSize,
+                    containerWidth = maxWidth,
+                    containerHeight = maxHeight,
+                    isLandscape = isLandscape,
+                    onCycleSize = {
+                        interactionTick++
+                        onCycleFloatingSize()
+                    },
+                    onSwapPip = {
+                        interactionTick++
+                        onSwapPipMode()
+                    }
+                )
+            }
+
+            // Floating Mini Speedometer overlay in Fullscreen Camera mode (CAM)
+            if (dashcamState.layoutMode == DashcamLayoutMode.CAMERA_WITH_MINI_SPEEDO) {
+                DraggableFloatingWindow(
+                    floatingSize = dashcamState.floatingSize,
+                    onCycleSize = {
+                        interactionTick++
+                        onCycleFloatingSize()
+                    },
+                    onSwapPip = {
+                        interactionTick++
+                        onSwapPipMode()
+                    },
+                    modifier = Modifier.zIndex(2f)
+                ) {
+                    FloatingMiniSpeedometer(
+                        state = state,
+                        floatingSize = dashcamState.floatingSize,
+                        onPrevGauge = {
+                            interactionTick++
+                            val prevIdx = (state.selectedGauge.ordinal - 1 + styles.size) % styles.size
+                            val prev = styles[prevIdx]
+                            onSelectGauge(prev)
+                            coroutineScope.launch { pagerState.scrollToPage(prevIdx) }
+                        },
+                        onNextGauge = {
+                            interactionTick++
+                            val nextIdx = (state.selectedGauge.ordinal + 1) % styles.size
+                            val next = styles[nextIdx]
+                            onSelectGauge(next)
+                            coroutineScope.launch { pagerState.scrollToPage(nextIdx) }
+                        }
                     )
                 }
             }
@@ -580,7 +403,7 @@ fun DashboardScreen(
             )
         }
 
-        // Safe-Area HUD Overlay Layer (protects all bars from notches, clock, status & nav bars)
+        // Safe-Area HUD Overlay Layer (protects all bars & fuel widget from notches, status & nav bars)
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -589,12 +412,12 @@ fun DashboardScreen(
                 .displayCutoutPadding()
         ) {
             val safeWidth = maxWidth
+            val isWide = safeWidth >= 520.dp
 
-            // Top OEM Telemetry Bar (GPS + single ● REC + MAPA + LAYOUT + Settings + 0-100)
+            // Top OEM Telemetry Bar (GPS + single ● REC 00:00 + LAYOUT + Settings + 0-100)
             TopTelemetryBadges(
                 state = state,
                 dashcamState = dashcamState,
-                mapState = mapState,
                 onGpsBadgeClick = {
                     interactionTick++
                     when {
@@ -607,10 +430,6 @@ fun DashboardScreen(
                     interactionTick++
                     onToggleRecord()
                 },
-                onCycleMapMode = {
-                    interactionTick++
-                    onCycleMapMode()
-                },
                 onCycleLayout = {
                     interactionTick++
                     onCycleLayout()
@@ -622,39 +441,32 @@ fun DashboardScreen(
                 modifier = Modifier.align(Alignment.TopCenter)
             )
 
-            // Compact Speed HUD Card in Fullscreen Map mode (upper-left corner below top bar)
-            if (mapState.displayMode == MapDisplayMode.FULLSCREEN_WITH_HUD) {
-                CompactMapSpeedHudCard(
-                    state = state,
-                    onClick = {
-                        controlsVisible = !controlsVisible
-                        interactionTick++
-                    },
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(top = 56.dp, start = 14.dp)
-                )
-            }
+            // Always-Visible Mini Fuel Cost Panel (top-left below TopTelemetryBadges, never auto-hides, zero overlap)
+            FuelCostMiniCard(
+                state = state,
+                onClick = { showFuelConfigDialog = true },
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = 52.dp, start = 14.dp)
+            )
 
-            // Brief floating gauge/layout/map/error banner
+            // Brief floating gauge/layout/error banner (positioned clear of top bar & fuel panel)
             AnimatedVisibility(
-                visible = showGaugeToast || showLayoutToast || showMapModeToast || dashcamState.errorMessage != null,
+                visible = showGaugeToast || showLayoutToast || dashcamState.errorMessage != null,
                 enter = fadeIn(tween(180)),
                 exit = fadeOut(tween(340)),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 52.dp)
+                    .padding(top = if (isWide) 52.dp else 102.dp)
             ) {
                 val isErr = dashcamState.errorMessage != null
                 val titleText = when {
                     isErr -> dashcamState.errorMessage!!.uppercase()
-                    showMapModeToast -> "MAPA: ${mapState.displayMode.label.uppercase()}"
                     showLayoutToast -> "LAYOUT: ${dashcamState.layoutMode.label.uppercase()}"
                     else -> "${toastStyle.ordinal + 1}/10  •  ${toastStyle.displayName.uppercase()}"
                 }
                 val subText = when {
                     isErr -> "DASHCAM"
-                    showMapModeToast -> if (dashcamState.isRecording) "GRAVAÇÃO MANTIDA ●" else mapState.tileStyle.label.uppercase()
                     showLayoutToast -> if (dashcamState.isRecording) "GRAVAÇÃO MANTIDA ●" else "PRÉVIA AO VIVO"
                     else -> toastStyle.category
                 }
@@ -768,10 +580,7 @@ fun DashboardScreen(
                     visible = controlsVisible,
                     state = state,
                     speedoScale = dashcamState.speedoScale,
-                    mapState = mapState,
                     onInteraction = { interactionTick++ },
-                    onCycleMapMode = onCycleMapMode,
-                    onOpenOfflineMaps = onOpenOfflineMaps,
                     onToggleSimulationMode = onToggleSimulationMode,
                     onToggleShowMediaPlayer = onToggleShowMediaPlayer,
                     onCycleSpeedLimit = onCycleSpeedLimit,
@@ -807,29 +616,13 @@ fun DashboardScreen(
             )
         }
 
-        // Offline Maps Region Manager Modal
-        if (mapState.showOfflineManager) {
-            OfflineMapsDialog(
-                mapState = mapState,
-                telemetryState = state,
-                onDismiss = onDismissOfflineMaps,
-                onStartDownload = onStartRegionDownload,
-                onCancelDownload = onCancelRegionDownload,
-                onFocusRegion = onFocusOfflineRegion,
-                onRefreshRegionPois = onRefreshOfflineRegionPois,
-                onDeleteRegion = onDeleteOfflineRegion,
-                onToggleForceOffline = onToggleForceOffline
-            )
-        }
-
-        // 100% Offline POI Quick Search Modal
-        if (mapState.showOfflineSearch) {
-            OfflinePoiSearchDialog(
-                mapState = mapState,
-                telemetryState = state,
-                onDismiss = onDismissOfflineSearch,
-                onSelectResult = { poi -> onHighlightPoi(poi) },
-                onOpenOfflineMaps = onOpenOfflineMaps
+        // 1-Tap Fuel Cost Configuration Modal
+        if (showFuelConfigDialog) {
+            FuelConfigDialog(
+                state = state,
+                onDismiss = { showFuelConfigDialog = false },
+                onSave = onUpdateFuelConfig,
+                onResetTrip = onResetTrip
             )
         }
     }

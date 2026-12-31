@@ -61,11 +61,6 @@ enum class DragTimerPhase {
     FINISHED
 }
 
-data class GpsTrackPoint(
-    val latitude: Double,
-    val longitude: Double
-)
-
 data class TelemetryUiState(
     val speedKmh: Float = 0f,
     val rawTargetSpeedKmh: Float = 0f,
@@ -80,22 +75,18 @@ data class TelemetryUiState(
     val isThrottlePressed: Boolean = false,
     val isAutoDemoActive: Boolean = false,
 
-    // Trip computer
+    // Trip computer & Fuel cost
     val tripDistanceKm: Float = 0f,
     val odometerKm: Float = 0f,
     val maxSpeedTripKmh: Float = 0f,
+    val fuelConsumptionKmPerL: Float = 10.0f,
+    val fuelPricePerLiter: Float = 6.00f,
 
     // 0-100 km/h Drag Timer
     val dragPhase: DragTimerPhase = DragTimerPhase.ARMED,
     val dragCurrentSec: Float = 0f,
     val dragLastSec: Float? = null,
     val bestZeroToHundredSec: Float? = null,
-
-    // Live GPS coordinates & current trail for OSMdroid map
-    val latitude: Double? = null,
-    val longitude: Double? = null,
-    val bearingDegrees: Float = 0f,
-    val trackPoints: List<GpsTrackPoint> = emptyList(),
 
     // Modes & settings
     val operatingMode: OperatingMode = OperatingMode.GPS,
@@ -112,4 +103,18 @@ data class TelemetryUiState(
     val selectedGauge: GaugeStyle = GaugeStyle.ONIX_GM,
     val showMediaPlayer: Boolean = true,
     val defaultMusicPlayerPackage: String? = null
-)
+) {
+    val fuelLitersUsed: Float
+        get() = if (fuelConsumptionKmPerL > 0f && tripDistanceKm > 0f) {
+            tripDistanceKm / fuelConsumptionKmPerL
+        } else {
+            0f
+        }
+
+    val fuelCostBrl: Float
+        get() = if (fuelConsumptionKmPerL > 0f && fuelPricePerLiter > 0f && tripDistanceKm > 0f) {
+            fuelLitersUsed * fuelPricePerLiter
+        } else {
+            0f
+        }
+}

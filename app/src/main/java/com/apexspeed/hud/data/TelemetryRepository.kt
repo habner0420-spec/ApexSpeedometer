@@ -20,6 +20,9 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 
 data class PersistedSettings(
     val odometerKm: Float = 0f,
+    val tripDistanceKm: Float = 0f,
+    val fuelConsumptionKmPerL: Float = 10.0f,
+    val fuelPricePerLiter: Float = 6.00f,
     val bestZeroToHundredSec: Float? = null,
     val selectedGauge: GaugeStyle = GaugeStyle.ONIX_GM,
     val onixColorScheme: OnixColorScheme = OnixColorScheme.ICE_BLUE,
@@ -34,6 +37,9 @@ class TelemetryRepository(private val context: Context) {
 
     private object Keys {
         val ODOMETER_KM = floatPreferencesKey("odometer_km")
+        val TRIP_DISTANCE_KM = floatPreferencesKey("trip_distance_km")
+        val FUEL_KM_PER_L = floatPreferencesKey("fuel_km_per_l")
+        val FUEL_PRICE_PER_L = floatPreferencesKey("fuel_price_per_l")
         val BEST_0_100 = floatPreferencesKey("best_0_100_sec")
         val SELECTED_GAUGE = stringPreferencesKey("selected_gauge")
         val ONIX_COLOR = stringPreferencesKey("onix_color_scheme")
@@ -62,6 +68,9 @@ class TelemetryRepository(private val context: Context) {
         val savedPlayerPkg = prefs[Keys.DEFAULT_MUSIC_PLAYER_PKG]?.takeIf { it.isNotBlank() }
         PersistedSettings(
             odometerKm = prefs[Keys.ODOMETER_KM] ?: 0f,
+            tripDistanceKm = (prefs[Keys.TRIP_DISTANCE_KM] ?: 0f).coerceAtLeast(0f),
+            fuelConsumptionKmPerL = (prefs[Keys.FUEL_KM_PER_L] ?: 10.0f).coerceAtLeast(0f),
+            fuelPricePerLiter = (prefs[Keys.FUEL_PRICE_PER_L] ?: 6.00f).coerceAtLeast(0f),
             bestZeroToHundredSec = bestRaw?.takeIf { it > 0f },
             selectedGauge = gauge,
             onixColorScheme = onix,
@@ -75,6 +84,17 @@ class TelemetryRepository(private val context: Context) {
 
     suspend fun saveOdometer(km: Float) {
         context.dataStore.edit { it[Keys.ODOMETER_KM] = km }
+    }
+
+    suspend fun saveTripDistance(km: Float) {
+        context.dataStore.edit { it[Keys.TRIP_DISTANCE_KM] = km.coerceAtLeast(0f) }
+    }
+
+    suspend fun saveFuelConfig(kmPerLiter: Float, pricePerLiter: Float) {
+        context.dataStore.edit {
+            it[Keys.FUEL_KM_PER_L] = kmPerLiter.coerceAtLeast(0f)
+            it[Keys.FUEL_PRICE_PER_L] = pricePerLiter.coerceAtLeast(0f)
+        }
     }
 
     suspend fun saveBestZeroToHundred(seconds: Float) {

@@ -6,7 +6,6 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.location.Location
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.SystemClock
@@ -20,7 +19,6 @@ import com.apexspeed.hud.model.DragTimerPhase
 import com.apexspeed.hud.model.EngineSoundProfile
 import com.apexspeed.hud.model.GaugeStyle
 import com.apexspeed.hud.model.GpsSignalQuality
-import com.apexspeed.hud.model.GpsTrackPoint
 import com.apexspeed.hud.model.OnixColorScheme
 import com.apexspeed.hud.model.OperatingMode
 import com.apexspeed.hud.model.SpeedLimitOption
@@ -60,6 +58,7 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
 
     private var lastFrameElapsedMs = SystemClock.elapsedRealtime()
     private var lastOdoPersistedKm = 0f
+    private var lastTripPersistedKm = 0f
     private var lastLimitBeepMs = 0L
     private var dragStartElapsedMs = 0L
     private var prevSimGear = 1
@@ -68,10 +67,14 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val saved = repository.settingsFlow.first()
             lastOdoPersistedKm = saved.odometerKm
+            lastTripPersistedKm = saved.tripDistanceKm
             MediaControlManager.setDefaultPlayer(getApplication(), saved.defaultMusicPlayerPackage)
             _uiState.update {
                 it.copy(
                     odometerKm = saved.odometerKm,
+                    tripDistanceKm = saved.tripDistanceKm,
+                    fuelConsumptionKmPerL = saved.fuelConsumptionKmPerL,
+                    fuelPricePerLiter = saved.fuelPricePerLiter,
                     bestZeroToHundredSec = saved.bestZeroToHundredSec,
                     selectedGauge = saved.selectedGauge,
                     onixColorScheme = saved.onixColorScheme,
@@ -147,6 +150,11 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
                     lastOdoPersistedKm = odoKm
                     val toSave = odoKm
                     viewModelScope.launch { repository.saveOdometer(toSave) }
+                }
+                if (abs(tripKm - lastTripPersistedKm) >= 0.05f) {
+                    lastTripPersistedKm = tripKm
+                    val toSaveTrip = tripKm
+                    viewModelScope.launch { repository.saveTripDistance(toSaveTrip) }
                 }
 
                 val maxTripSpeed = maxOf(state.maxSpeedTripKmh, stepOutput.speedKmh)
@@ -306,51 +314,17 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
         gpsJob?.cancel()
         gpsJob = viewModelScope.launch {
             try {
-                val distBuffer = FloatArray(1)
                 gpsProvider.locationUpdates().collect { reading ->
                     latestGpsSpeedKmh = reading.speedKmh
                     lastGpsTimestampMs = SystemClock.elapsedRealtime()
                     _uiState.update { current ->
                         val newTrip = current.tripDistanceKm + reading.distanceDeltaKm
                         val newOdo = current.odometerKm + reading.distanceDeltaKm
-                        val newBearing = reading.bearingDegrees ?: current.bearingDegrees
-
-                        val updatedTrack = if (reading.accuracyMeters <= 35f) {
-                            val last = current.trackPoints.lastOrNull()
-                            val shouldAppend = if (last == null) {
-                                true
-                            } else {
-                                Location.distanceBetween(
-                                    last.latitude,
-                                    last.longitude,
-                                    reading.latitude,
-                                    reading.longitude,
-                                    distBuffer
-                                )
-                                distBuffer[0] >= 6f
-                            }
-                            if (shouldAppend) {
-                                val nextList = current.trackPoints + GpsTrackPoint(
-                                    latitude = reading.latitude,
-                                    longitude = reading.longitude
-                                )
-                                if (nextList.size > 1500) nextList.drop(nextList.size - 1500) else nextList
-                            } else {
-                                current.trackPoints
-                            }
-                        } else {
-                            current.trackPoints
-                        }
-
                         current.copy(
                             gpsQuality = reading.quality,
                             gpsAccuracyMeters = reading.accuracyMeters,
                             tripDistanceKm = newTrip,
-                            odometerKm = newOdo,
-                            latitude = reading.latitude,
-                            longitude = reading.longitude,
-                            bearingDegrees = newBearing,
-                            trackPoints = updatedTrack
+                            odometerKm = newOdo
                         )
                     }
                 }
@@ -443,15 +417,43 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun resetTrip() {
+        lastTripPersistedKm = 0f
         _uiState.update {
             it.copy(
                 tripDistanceKm = 0f,
                 maxSpeedTripKmh = 0f,
                 dragPhase = if (it.speedKmh < 1.5f) DragTimerPhase.ARMED else DragTimerPhase.IDLE,
                 dragCurrentSec = 0f,
-                dragLastSec = null,
-                trackPoints = emptyList()
+                dragLastSec = null
             )
+        }
+        viewModelScope.launch { repository.saveTripDistance(0f) }
+    }
+
+    fun updateFuelConfig(kmPerLiter: Float, pricePerLiter: Float) {
+        val safeKmPerL = kmPerLiter.coerceAtLeast(0f)
+        val safePrice = pricePerLiter.coerceAtLeast(0f)
+        _uiState.update {
+            it.copy(
+                fuelConsumptionKmPerL = safeKmPerL,
+                fuelPricePerLiter = safePrice
+            )
+        }
+        viewModelScope.launch {
+            repository.saveFuelConfig(safeKmPerL, safePrice)
+        }
+    }
+
+    fun persistTripNow() {
+        val current = _uiState.value
+        lastOdoPersistedKm = current.odometerKm
+        lastTripPersistedKm = current.tripDistanceKm
+        viewModelScope.launch {
+            try {
+                repository.saveOdometer(current.odometerKm)
+                repository.saveTripDistance(current.tripDistanceKm)
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -490,11 +492,12 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
         engineSynth.stop()
         toneGenerator?.release()
         toneGenerator = null
-        // Save final ODO safely
-        val finalOdo = _uiState.value.odometerKm
+        // Save final ODO & TRIP safely
+        val finalState = _uiState.value
         kotlinx.coroutines.runBlocking {
             try {
-                repository.saveOdometer(finalOdo)
+                repository.saveOdometer(finalState.odometerKm)
+                repository.saveTripDistance(finalState.tripDistanceKm)
             } catch (_: Exception) {
             }
         }

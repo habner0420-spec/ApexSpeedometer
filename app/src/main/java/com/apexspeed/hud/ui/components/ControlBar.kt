@@ -29,10 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AspectRatio
-import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -56,7 +54,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apexspeed.hud.dashcam.SpeedoScaleOption
-import com.apexspeed.hud.map.MapUiState
 import com.apexspeed.hud.model.GaugeStyle
 import com.apexspeed.hud.model.OperatingMode
 import com.apexspeed.hud.model.TelemetryUiState
@@ -72,7 +69,7 @@ private val OemTileActiveBg = Color(0xFF111722)
  * OEM Automotive Head-Unit style auto-hide control panel:
  * - Matte dark glass (#F2090C12) with subtle #1C2333 hairlines
  * - Clean vector icon + short label tiles with thin active indicator bar
- * - Includes Map mode toggle, Offline Maps shortcut, Music Player visibility, and Simulation/Test mode switch
+ * - Includes Music Player visibility toggle and Simulation/Test mode switch
  * - 10-gauge horizontal OEM tab selector
  */
 @Composable
@@ -80,10 +77,7 @@ fun AutoHideControlBar(
     visible: Boolean,
     state: TelemetryUiState,
     speedoScale: SpeedoScaleOption,
-    mapState: MapUiState,
     onInteraction: () -> Unit,
-    onCycleMapMode: () -> Unit,
-    onOpenOfflineMaps: () -> Unit,
     onToggleSimulationMode: (Boolean) -> Unit,
     onToggleShowMediaPlayer: () -> Unit,
     onCycleSpeedLimit: () -> Unit,
@@ -118,30 +112,6 @@ fun AutoHideControlBar(
                     .horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OemControlTile(
-                    icon = Icons.Rounded.Map,
-                    label = mapState.displayMode.shortLabel,
-                    active = mapState.displayMode.isMapVisible(),
-                    accentColor = ApexColors.IceBlue,
-                    onClick = {
-                        onInteraction()
-                        onCycleMapMode()
-                    }
-                )
-                OemTileDivider()
-
-                OemControlTile(
-                    icon = Icons.Rounded.CloudDownload,
-                    label = "OFFLINE",
-                    active = mapState.forceOfflineMode || mapState.downloadProgress.isDownloading,
-                    accentColor = ApexColors.ClassicAmber,
-                    onClick = {
-                        onInteraction()
-                        onOpenOfflineMaps()
-                    }
-                )
-                OemTileDivider()
-
                 OemControlTile(
                     icon = if (state.showMediaPlayer) Icons.Rounded.MusicNote else Icons.Rounded.MusicOff,
                     label = if (state.showMediaPlayer) "MÚSICA" else "SEM SOM",
