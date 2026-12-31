@@ -2,6 +2,7 @@ package com.apexspeed.hud
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -15,6 +16,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.apexspeed.hud.dashcam.DashcamController
 import com.apexspeed.hud.engine.TelemetryViewModel
 import com.apexspeed.hud.model.OperatingMode
 import com.apexspeed.hud.ui.DashboardScreen
@@ -23,6 +25,8 @@ import com.apexspeed.hud.ui.theme.ApexSpeedTheme
 class MainActivity : ComponentActivity() {
 
     private val viewModel: TelemetryViewModel by viewModels()
+
+    private var pendingDashcamAction: (() -> Unit)? = null
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -34,6 +38,21 @@ class MainActivity : ComponentActivity() {
         if (granted) {
             viewModel.setOperatingMode(OperatingMode.GPS)
         }
+    }
+
+    private val dashcamPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val cameraGranted = results[Manifest.permission.CAMERA] == true ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (cameraGranted) {
+            pendingDashcamAction?.invoke()
+        } else {
+            DashcamController.updateState {
+                it.copy(errorMessage = "Permissão de câmera negada.")
+            }
+        }
+        pendingDashcamAction = null
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,8 +77,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             ApexSpeedTheme {
                 val uiState by viewModel.uiState.collectAsState()
+                val dashcamState by DashcamController.state.collectAsState()
+
                 DashboardScreen(
                     state = uiState,
+                    dashcamState = dashcamState,
                     onRequestLocationPermission = { requestLocationPermissions() },
                     onSelectMode = { mode -> viewModel.setOperatingMode(mode) },
                     onThrottleChanged = { pressed -> viewModel.setThrottlePressed(pressed) },
@@ -71,9 +93,41 @@ class MainActivity : ComponentActivity() {
                     onToggleAlertSound = { viewModel.toggleAlertSound() },
                     onToggleEngineSound = { viewModel.toggleEngineSound() },
                     onCycleEngineProfile = { viewModel.cycleEngineProfile() },
-                    onResetTrip = { viewModel.resetTrip() }
+                    onResetTrip = { viewModel.resetTrip() },
+                    onToggleRecord = { handleToggleRecord() },
+                    onCycleLayout = { handleCycleLayout() },
+                    onSwapPipMode = { DashcamController.swapPipMode() },
+                    onCycleFloatingSize = { DashcamController.cycleFloatingSize() },
+                    onSelectSpeedoScale = { scale -> DashcamController.setSpeedoScale(scale) },
+                    onOpenDashcamSettings = { DashcamController.setSettingsSheetVisible(true) },
+                    onDismissDashcamSettings = { DashcamController.setSettingsSheetVisible(false) },
+                    onSelectDashcamResolution = { res -> DashcamController.setResolution(this, res) },
+                    onToggleDashcamAudio = {
+                        val next = !DashcamController.state.value.audioEnabled
+                        DashcamController.setAudioEnabled(this, next)
+                    },
+                    onSelectDashcamSplitMode = { split -> DashcamController.setSplitMode(this, split) },
+                    onClearDashcamError = { DashcamController.clearError() }
                 )
             }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // If user returned to app while a camera layout is active and permission exists, resume preview
+        if (DashcamController.state.value.layoutMode.usesCameraPreview() &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        ) {
+            DashcamController.ensurePreviewService(this)
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Release idle preview if not recording; if recording, keep ForegroundService running undisturbed!
+        if (!DashcamController.state.value.isRecording) {
+            DashcamController.releasePreviewIfIdle(this)
         }
     }
 
@@ -81,6 +135,56 @@ class MainActivity : ComponentActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             enterImmersiveFullscreen()
+        }
+    }
+
+    private fun handleToggleRecord() {
+        val current = DashcamController.state.value
+        if (current.isRecording) {
+            DashcamController.stopRecording(this)
+        } else {
+            runWithDashcamPermissions(includeAudio = current.audioEnabled) {
+                DashcamController.startRecording(this)
+            }
+        }
+    }
+
+    private fun handleCycleLayout() {
+        val nextLayout = DashcamController.state.value.layoutMode.next()
+        if (nextLayout.usesCameraPreview()) {
+            runWithDashcamPermissions(includeAudio = DashcamController.state.value.audioEnabled) {
+                DashcamController.ensurePreviewService(this)
+                DashcamController.setLayoutMode(nextLayout)
+            }
+        } else {
+            DashcamController.setLayoutMode(nextLayout)
+            if (!DashcamController.state.value.isRecording) {
+                DashcamController.releasePreviewIfIdle(this)
+            }
+        }
+    }
+
+    private fun runWithDashcamPermissions(includeAudio: Boolean, onGranted: () -> Unit) {
+        val missing = mutableListOf<String>()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            missing += Manifest.permission.CAMERA
+        }
+        if (includeAudio &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+        ) {
+            missing += Manifest.permission.RECORD_AUDIO
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            missing += Manifest.permission.POST_NOTIFICATIONS
+        }
+
+        if (missing.isEmpty()) {
+            onGranted()
+        } else {
+            pendingDashcamAction = onGranted
+            dashcamPermissionLauncher.launch(missing.toTypedArray())
         }
     }
 

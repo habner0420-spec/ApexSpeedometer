@@ -47,6 +47,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.apexspeed.hud.dashcam.SpeedoScaleOption
 import com.apexspeed.hud.model.GaugeStyle
 import com.apexspeed.hud.model.OperatingMode
 import com.apexspeed.hud.model.TelemetryUiState
@@ -60,12 +61,14 @@ import com.apexspeed.hud.ui.theme.ShareTechMonoFamily
  * - Speed limit cycler & alert mute
  * - HUD mirror toggle
  * - Engine AudioTrack synthesizer toggle + profile selector
+ * - Speedometer scale selector (100% / 85% / 70%)
  * - Horizontal quick selector for all 10 gauge styles
  */
 @Composable
 fun AutoHideControlBar(
     visible: Boolean,
     state: TelemetryUiState,
+    speedoScale: SpeedoScaleOption,
     onInteraction: () -> Unit,
     onSelectMode: (OperatingMode) -> Unit,
     onCycleSpeedLimit: () -> Unit,
@@ -73,6 +76,7 @@ fun AutoHideControlBar(
     onToggleHudMirror: () -> Unit,
     onToggleEngineSound: () -> Unit,
     onCycleEngineProfile: () -> Unit,
+    onSelectSpeedoScale: (SpeedoScaleOption) -> Unit,
     onSelectGauge: (GaugeStyle) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -173,6 +177,40 @@ fun AutoHideControlBar(
                         onCycleEngineProfile()
                     }
                 )
+
+                // Speedometer Scale Quick Selector (100% / 85% / 70%)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFF121720))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    SpeedoScaleOption.entries.forEach { opt ->
+                        val selected = opt == speedoScale
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (selected) ApexColors.IceBlue.copy(alpha = 0.28f) else Color.Transparent)
+                                .clickable {
+                                    onInteraction()
+                                    onSelectSpeedoScale(opt)
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = opt.label,
+                                style = TextStyle(
+                                    fontFamily = ShareTechMonoFamily,
+                                    fontSize = 10.sp,
+                                    color = if (selected) Color.White else ApexColors.MutedText
+                                )
+                            )
+                        }
+                    }
+                }
             }
 
             // 10-Gauge Quick Selector Strip

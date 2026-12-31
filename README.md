@@ -3,9 +3,9 @@
 Aplicativo Android nativo desenvolvido em **Kotlin + Jetpack Compose + Canvas 2D**, com estética escura OLED estilo *Need for Speed* / Automotive HMI, **100% offline** (fontes e gráficos embutidos em `res/`).
 
 ## 📲 Download do APK
-**[Clique aqui para baixar o ApexSpeed-v1.0.0.apk (19 MB)](https://github.com/habner0420-spec/ApexSpeedometer/raw/apk-download/ApexSpeed-v1.0.0.apk)**
+**[Clique aqui para baixar o ApexSpeed-v1.1.0.apk](https://github.com/habner0420-spec/ApexSpeedometer/raw/apk-download/ApexSpeed-v1.1.0.apk)**
 
-Ou acesse a página do arquivo: [ApexSpeed-v1.0.0.apk (branch `apk-download`)](https://github.com/habner0420-spec/ApexSpeedometer/blob/apk-download/ApexSpeed-v1.0.0.apk) — compatível com Android 8.0+ (API 26+).
+Ou acesse a página do arquivo: [ApexSpeed-v1.1.0.apk (branch `apk-download`)](https://github.com/habner0420-spec/ApexSpeedometer/blob/apk-download/ApexSpeed-v1.1.0.apk) — compatível com Android 8.0+ (API 26+).
 
 ## Recursos Principais
 - **10 Velocímetros Exclusivos** (deslize para os lados para trocar):
@@ -19,6 +19,10 @@ Ou acesse a página do arquivo: [ApexSpeed-v1.0.0.apk (branch `apk-download`)](h
   8. **Copa Turbo** — visual de competição vermelho/laranja com *redline*, pressão e marcha
   9. **Cyberpunk Quadra** — moldura octogonal angular em amarelo elétrico, ciano e vermelho (260 km/h)
   10. **Muscle V8 Cromado** — aro metálico escovado com rebites, iluminação quente e ponteiro vermelho
+- **Dashcam em Segundo Plano (CameraX + `LifecycleService`)** — continua gravando mesmo saindo do app ou desligando a tela, salvando em `Movies/VelocimetroDashcam` (`REC_AAAA-MM-DD_HH-mm-ss.mp4`), com notificação persistente e botão *"Parar Gravação"*.
+- **4 Modos de Layout + Troca Rápida (`⇅`)**: *Só Velocímetro*, *Velocímetro + Mini Câmera (PiP)*, *Tela Dividida 50/50* (lado a lado em paisagem, cima/baixo em retrato) e *Câmera Cheia + Mini Velocímetro* (vidro escuro translúcido).
+- **Janela Flutuante Arrastável + 3 Tamanhos (`P`, `M`, `G`)** — arraste com o dedo (`detectDragGestures`), limitada à tela com `coerceIn`, mais escala do velocímetro principal (`100%`, `85%`, `70%`).
+- **Configurações da Dashcam** — resolução `720p` / `1080p`, microfone `Ligado / Desligado` e divisão automática `Contínuo` / `A cada 5 min`.
 - **GPS Real + Simulador Integrado** — `FusedLocationProviderClient` com filtro anti-ruído (< 2 km/h) e modo simulador com 6 marchas (*Segure para Acelerar* e *Auto Demo*).
 - **Computador de Bordo** — `TRIP` (com reset), `ODO` (salvo em DataStore) e `VEL. MÁX`.
 - **Cronômetro 0–100 km/h** — início automático com recorde pessoal salvo.
