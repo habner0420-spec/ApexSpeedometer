@@ -97,9 +97,6 @@ class MainActivity : ComponentActivity() {
                     onMediaPlayPause = { MediaControlManager.playPause(this) },
                     onMediaNext = { MediaControlManager.skipNext(this) },
                     onOpenMusicPlayer = { MediaControlManager.openCurrentOrDefaultPlayer(this) },
-                    onOpenNotificationListenerSettings = {
-                        MediaControlManager.openNotificationListenerSettings(this)
-                    },
                     onSelectDefaultMusicPlayer = { pkg -> viewModel.setDefaultMusicPlayerPackage(pkg) },
                     onToggleRecord = { handleToggleRecord() },
                     onCycleLayout = { handleCycleLayout() },

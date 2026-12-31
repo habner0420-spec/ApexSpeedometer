@@ -1,6 +1,5 @@
 package com.apexspeed.hud.ui.components
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -20,8 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
@@ -30,13 +28,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,8 +51,8 @@ private val MediaButtonBorder = Color(0xFF222C40)
 
 /**
  * Large, driver-friendly OLED automotive music player widget.
- * Supports real-time MediaSession playback + AudioManager fallback + 1-tap AURA / active player launch.
- * Automatically adapts between Portrait (2-row large controls) and Landscape (compact single-row bar).
+ * Controls any music player (AURA, Spotify, YT Music, etc.) via AudioManager media keys,
+ * reflects real-time playback status, and opens AURA or the selected default player in 1 tap.
  */
 @Composable
 fun AutomotiveMediaPlayerCard(
@@ -66,7 +61,6 @@ fun AutomotiveMediaPlayerCard(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onOpenPlayer: () -> Unit,
-    onRequestNotificationAccess: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
@@ -78,8 +72,7 @@ fun AutomotiveMediaPlayerCard(
                 onPrevious = onPrevious,
                 onPlayPause = onPlayPause,
                 onNext = onNext,
-                onOpenPlayer = onOpenPlayer,
-                onRequestNotificationAccess = onRequestNotificationAccess
+                onOpenPlayer = onOpenPlayer
             )
         } else {
             PortraitMediaCard(
@@ -87,8 +80,7 @@ fun AutomotiveMediaPlayerCard(
                 onPrevious = onPrevious,
                 onPlayPause = onPlayPause,
                 onNext = onNext,
-                onOpenPlayer = onOpenPlayer,
-                onRequestNotificationAccess = onRequestNotificationAccess
+                onOpenPlayer = onOpenPlayer
             )
         }
     }
@@ -100,8 +92,7 @@ private fun PortraitMediaCard(
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
-    onOpenPlayer: () -> Unit,
-    onRequestNotificationAccess: () -> Unit
+    onOpenPlayer: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -112,14 +103,14 @@ private fun PortraitMediaCard(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Top row: 56.dp Album Art + Marquee Title/Artist + Dedicated Open App / AURA button
+        // Top row: 56.dp Audio Icon Tile + Status + Dedicated Open App / AURA button
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            AlbumArtThumbnail(
-                mediaState = mediaState,
+            AudioStatusTile(
+                isPlaying = mediaState.isPlaying,
                 size = 56.dp,
                 onClick = onOpenPlayer
             )
@@ -127,13 +118,7 @@ private fun PortraitMediaCard(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clickable {
-                        if (!mediaState.hasNotificationListenerPermission) {
-                            onRequestNotificationAccess()
-                        } else {
-                            onOpenPlayer()
-                        }
-                    },
+                    .clickable { onOpenPlayer() },
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
@@ -147,40 +132,16 @@ private fun PortraitMediaCard(
                         color = Color.White
                     )
                 )
-                if (!mediaState.hasNotificationListenerPermission) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.NotificationsNone,
-                            contentDescription = null,
-                            tint = ApexColors.ClassicAmber.copy(alpha = 0.9f),
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = "Toque para mostrar música e capa",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = TextStyle(
-                                fontFamily = ShareTechMonoFamily,
-                                fontSize = 9.5.sp,
-                                color = ApexColors.ClassicAmber.copy(alpha = 0.92f)
-                            )
-                        )
-                    }
-                } else {
-                    Text(
-                        text = mediaState.displayArtist,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(
-                            fontFamily = ShareTechMonoFamily,
-                            fontSize = 10.5.sp,
-                            color = ApexColors.MutedText
-                        )
+                Text(
+                    text = mediaState.displaySubtitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(
+                        fontFamily = ShareTechMonoFamily,
+                        fontSize = 10.sp,
+                        color = if (mediaState.isPlaying) ApexColors.IceBlue else ApexColors.MutedText
                     )
-                }
+                )
             }
 
             OpenPlayerAppButton(
@@ -192,7 +153,7 @@ private fun PortraitMediaCard(
 
         HorizontalDivider(color = MediaDividerColor, thickness = 1.dp)
 
-        // Bottom row: Big, glove/driving-friendly playback buttons (Play/Pause >= 56.dp)
+        // Bottom row: Big, driving-friendly playback buttons (Play/Pause >= 56.dp)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -230,8 +191,7 @@ private fun LandscapeMediaCard(
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
-    onOpenPlayer: () -> Unit,
-    onRequestNotificationAccess: () -> Unit
+    onOpenPlayer: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -243,8 +203,8 @@ private fun LandscapeMediaCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        AlbumArtThumbnail(
-            mediaState = mediaState,
+        AudioStatusTile(
+            isPlaying = mediaState.isPlaying,
             size = 56.dp,
             onClick = onOpenPlayer
         )
@@ -252,13 +212,7 @@ private fun LandscapeMediaCard(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .clickable {
-                    if (!mediaState.hasNotificationListenerPermission) {
-                        onRequestNotificationAccess()
-                    } else {
-                        onOpenPlayer()
-                    }
-                },
+                .clickable { onOpenPlayer() },
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
@@ -272,43 +226,18 @@ private fun LandscapeMediaCard(
                     color = Color.White
                 )
             )
-            if (!mediaState.hasNotificationListenerPermission) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.NotificationsNone,
-                        contentDescription = null,
-                        tint = ApexColors.ClassicAmber.copy(alpha = 0.9f),
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = "Toque para mostrar música e capa",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(
-                            fontFamily = ShareTechMonoFamily,
-                            fontSize = 9.5.sp,
-                            color = ApexColors.ClassicAmber.copy(alpha = 0.92f)
-                        )
-                    )
-                }
-            } else {
-                Text(
-                    text = mediaState.displayArtist,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(
-                        fontFamily = ShareTechMonoFamily,
-                        fontSize = 10.sp,
-                        color = ApexColors.MutedText
-                    )
+            Text(
+                text = mediaState.displaySubtitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(
+                    fontFamily = ShareTechMonoFamily,
+                    fontSize = 10.sp,
+                    color = if (mediaState.isPlaying) ApexColors.IceBlue else ApexColors.MutedText
                 )
-            }
+            )
         }
 
-        // Compact large transport controls on right
         Row(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -353,38 +282,30 @@ private fun LandscapeMediaCard(
 }
 
 @Composable
-private fun AlbumArtThumbnail(
-    mediaState: MediaPlayerUiState,
+private fun AudioStatusTile(
+    isPlaying: Boolean,
     size: Dp,
     onClick: () -> Unit
 ) {
-    val artBitmap = mediaState.albumArt
-    val imageBitmap = remember(artBitmap) { artBitmap?.asImageBitmap() }
-
     Box(
         modifier = Modifier
             .size(size)
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF101521))
-            .border(1.dp, MediaCardBorder, RoundedCornerShape(10.dp))
+            .background(if (isPlaying) Color(0xFF131D2D) else Color(0xFF101521))
+            .border(
+                width = 1.dp,
+                color = if (isPlaying) ApexColors.IceBlue.copy(alpha = 0.45f) else MediaCardBorder,
+                shape = RoundedCornerShape(10.dp)
+            )
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        if (imageBitmap != null) {
-            Image(
-                bitmap = imageBitmap,
-                contentDescription = "Capa do álbum",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            Icon(
-                imageVector = Icons.Rounded.MusicNote,
-                contentDescription = null,
-                tint = if (mediaState.isPlaying) ApexColors.IceBlue else ApexColors.MutedText,
-                modifier = Modifier.size(26.dp)
-            )
-        }
+        Icon(
+            imageVector = if (isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.MusicNote,
+            contentDescription = null,
+            tint = if (isPlaying) ApexColors.IceBlue else ApexColors.MutedText,
+            modifier = Modifier.size(26.dp)
+        )
     }
 }
 
@@ -442,7 +363,6 @@ private fun TransportPlayPauseButton(
             tint = Color.White,
             modifier = Modifier.size(32.dp)
         )
-        // Subtle OEM active underline indicator
         if (isPlaying) {
             Box(
                 modifier = Modifier

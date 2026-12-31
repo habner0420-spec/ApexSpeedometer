@@ -3,9 +3,9 @@
 Aplicativo Android nativo desenvolvido em **Kotlin + Jetpack Compose + Canvas 2D**, com estética escura OLED estilo *Need for Speed* / Automotive HMI, **100% offline** (fontes e gráficos embutidos em `res/`).
 
 ## 📲 Download do APK
-**[Clique aqui para baixar o ApexSpeed-v1.2.0.apk](https://github.com/habner0420-spec/ApexSpeedometer/raw/apk-download/ApexSpeed-v1.2.0.apk)**
+**[Clique aqui para baixar o ApexSpeed-v1.2.1.apk](https://github.com/habner0420-spec/ApexSpeedometer/raw/apk-download/ApexSpeed-v1.2.1.apk)**
 
-Ou acesse a página de Releases: [Releases no GitHub](https://github.com/habner0420-spec/ApexSpeedometer/releases/latest) / [ApexSpeed-v1.2.0.apk (branch `apk-download`)](https://github.com/habner0420-spec/ApexSpeedometer/blob/apk-download/ApexSpeed-v1.2.0.apk) — compatível com Android 8.0+ (API 26+).
+Ou acesse a página de Releases: [Releases no GitHub](https://github.com/habner0420-spec/ApexSpeedometer/releases/latest) / [ApexSpeed-v1.2.1.apk (branch `apk-download`)](https://github.com/habner0420-spec/ApexSpeedometer/blob/apk-download/ApexSpeed-v1.2.1.apk) — compatível com Android 8.0+ (API 26+).
 
 ## Recursos Principais
 - **10 Velocímetros Exclusivos** (deslize para os lados para trocar):

@@ -109,7 +109,6 @@ fun DashboardScreen(
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
     onOpenMusicPlayer: () -> Unit,
-    onOpenNotificationListenerSettings: () -> Unit,
     onSelectDefaultMusicPlayer: (String?) -> Unit,
     onToggleRecord: () -> Unit,
     onCycleLayout: () -> Unit,
@@ -528,7 +527,6 @@ fun DashboardScreen(
                             onPlayPause = onMediaPlayPause,
                             onNext = onMediaNext,
                             onOpenPlayer = onOpenMusicPlayer,
-                            onRequestNotificationAccess = onOpenNotificationListenerSettings,
                             modifier = Modifier.weight(1f)
                         )
                         BottomTelemetryStrip(
@@ -548,8 +546,7 @@ fun DashboardScreen(
                             onPrevious = onMediaPrevious,
                             onPlayPause = onMediaPlayPause,
                             onNext = onMediaNext,
-                            onOpenPlayer = onOpenMusicPlayer,
-                            onRequestNotificationAccess = onOpenNotificationListenerSettings
+                            onOpenPlayer = onOpenMusicPlayer
                         )
                     }
 
@@ -598,7 +595,6 @@ fun DashboardScreen(
                 onToggleAudio = onToggleDashcamAudio,
                 onSelectSplitMode = onSelectDashcamSplitMode,
                 onToggleShowMediaPlayer = onToggleShowMediaPlayer,
-                onOpenNotificationListenerSettings = onOpenNotificationListenerSettings,
                 onSelectDefaultMusicPlayer = onSelectDefaultMusicPlayer,
                 onToggleSimulationMode = onToggleSimulationMode
             )

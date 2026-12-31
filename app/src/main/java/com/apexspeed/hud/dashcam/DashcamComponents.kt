@@ -36,7 +36,6 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.SwapVert
@@ -480,7 +479,6 @@ fun DashcamSettingsSheet(
     onToggleAudio: () -> Unit,
     onSelectSplitMode: (DashcamSplitMode) -> Unit,
     onToggleShowMediaPlayer: () -> Unit,
-    onOpenNotificationListenerSettings: () -> Unit,
     onSelectDefaultMusicPlayer: (String?) -> Unit,
     onToggleSimulationMode: (Boolean) -> Unit
 ) {
@@ -573,67 +571,6 @@ fun DashcamSettingsSheet(
                     checked = telemetryState.showMediaPlayer,
                     onCheckedChange = { onToggleShowMediaPlayer() }
                 )
-
-                // Notification listener permission row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF0F141E))
-                        .border(1.dp, Color(0xFF1E2636), RoundedCornerShape(10.dp))
-                        .clickable { onOpenNotificationListenerSettings() }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.NotificationsActive,
-                            contentDescription = null,
-                            tint = if (mediaState.hasNotificationListenerPermission) ApexColors.NeonGreen else ApexColors.ClassicAmber,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Column {
-                            Text(
-                                text = "Acesso a Notificações (Capa e Música)",
-                                style = TextStyle(
-                                    fontFamily = RajdhaniFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
-                                    color = Color.White
-                                )
-                            )
-                            Text(
-                                text = if (mediaState.hasNotificationListenerPermission) {
-                                    "Ativo — lendo metadados e capas em tempo real"
-                                } else {
-                                    "Toque para liberar título, artista e capa"
-                                },
-                                style = TextStyle(
-                                    fontFamily = ShareTechMonoFamily,
-                                    fontSize = 9.sp,
-                                    color = if (mediaState.hasNotificationListenerPermission) {
-                                        ApexColors.NeonGreen
-                                    } else {
-                                        ApexColors.ClassicAmber
-                                    }
-                                )
-                            )
-                        }
-                    }
-                    Text(
-                        text = if (mediaState.hasNotificationListenerPermission) "ATIVO" else "ABRIR",
-                        style = TextStyle(
-                            fontFamily = ShareTechMonoFamily,
-                            fontSize = 10.sp,
-                            color = if (mediaState.hasNotificationListenerPermission) ApexColors.NeonGreen else Color.White
-                        )
-                    )
-                }
 
                 // Default Player selector (AURA auto-detect or custom)
                 Column(
